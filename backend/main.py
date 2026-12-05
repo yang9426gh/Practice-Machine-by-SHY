@@ -81,8 +81,9 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# Data/cache directory (can override with HOLY_DATA_DIR)
-DATA_DIR = os.environ.get("HOLY_DATA_DIR") or os.path.join(os.path.dirname(__file__), "data")
+# Data/cache directory: config file (UI setting) > HOLY_DATA_DIR env > backend/data
+import data_dir_settings as _dds
+DATA_DIR = _dds.resolve_data_dir(os.environ.get("HOLY_DATA_DIR"))
 os.makedirs(DATA_DIR, exist_ok=True)
 
 # in-memory task progress (simple dev implementation)
@@ -1879,6 +1880,35 @@ try:
     import updater as _updater
 except ImportError:  # 개발 환경에서 모듈 누락 시에도 서버 전체는 살아있어야 한다
     _updater = None
+
+
+@app.get("/settings/data-dir")
+def settings_data_dir_get():
+    env = os.environ.get("HOLY_DATA_DIR")
+    return {
+        "data_dir": DATA_DIR,
+        "configured_via": _dds.read_config() and "ui" or (env and "env") or "default",
+        "default_dir": _dds.DEFAULT_DIR,
+    }
+
+
+class DataDirIn(BaseModel):
+    path: str
+    move: bool = True
+
+
+@app.post("/settings/data-dir")
+def settings_data_dir_set(payload: DataDirIn):
+    ok, resolved, err = _dds.apply_data_dir(payload.path, DATA_DIR, payload.move)
+    if not ok:
+        raise HTTPException(status_code=400, detail=err or "경로 변경 실패")
+    # launchd KeepAlive가 ~10초 내 새 경로로 재기동 (응답 도달 후 종료)
+    try:
+        import updater
+        updater.schedule_restart(2.0)
+    except Exception:
+        threading.Timer(2.0, lambda: os._exit(0)).start()
+    return {"ok": True, "data_dir": resolved, "moved": payload.move, "restarting": True}
 
 
 @app.get("/update/status")

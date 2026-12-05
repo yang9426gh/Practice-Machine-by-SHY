@@ -53,6 +53,135 @@ function OffsetStepper({ label, value, onChange }: {
   );
 }
 
+type DataDirResp = {
+  data_dir: string;
+  configured_via: 'ui' | 'env' | 'default';
+  default_dir: string;
+};
+
+function DataDirCard() {
+  const [info, setInfo] = useState<DataDirResp | null>(null);
+  const [path, setPath] = useState('');
+  const [phase, setPhase] = useState<'idle' | 'saving' | 'restarting' | 'done'>('idle');
+  const [errMsg, setErrMsg] = useState('');
+
+  useEffect(() => {
+    fetch('/settings/data-dir', { cache: 'no-store' })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d: DataDirResp | null) => {
+        if (d) setInfo(d);
+      })
+      .catch(() => {});
+  }, []);
+
+  const save = async () => {
+    if (!path.trim()) return;
+    setPhase('saving');
+    setErrMsg('');
+    try {
+      const r = await fetch('/settings/data-dir', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ path: path.trim(), move: true }),
+      });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(d.detail || '저장 실패');
+    } catch (e) {
+      setErrMsg(e instanceof Error ? e.message : String(e));
+      setPhase('idle');
+      return;
+    }
+    // 서버가 데이터를 옮긴 뒤 재시작됨 — 살아나면 새 경로 확인
+    setPhase('restarting');
+    for (let i = 0; i < 60; i++) {
+      await new Promise((res) => setTimeout(res, 1500));
+      try {
+        const r = await fetch('/settings/data-dir', { cache: 'no-store' });
+        if (r.ok) {
+          const d: DataDirResp = await r.json();
+          setInfo(d);
+          setPhase('done');
+          return;
+        }
+      } catch {
+        /* 재시작/이동 중 */
+      }
+    }
+    setErrMsg('재시작 대기 시간이 초과됐어요. 앱을 닫았다 다시 열어주세요.');
+    setPhase('idle');
+  };
+
+  return (
+    <div className="rounded-xl border border-zinc-800 bg-zinc-950/60 p-5 space-y-4">
+      <div>
+        <div className="text-sm font-semibold text-zinc-200">저장 위치 (Data Directory)</div>
+        <p className="text-xs text-zinc-500 mt-1">
+          곡 데이터(스템·영상 캐시·DB)가 저장되는 폴더. 경로를 바꾸면 기존 데이터를 새 위치로
+          안전하게 옮긴 뒤(복사 → 검증 → 삭제) 서버가 자동 재시작됩니다. 폴더는 직접 입력하거나
+          복사해서 붙여넣어 주세요.
+        </p>
+      </div>
+
+      {info && (
+        <div className="text-xs text-zinc-400 space-y-1">
+          <div>
+            현재: <span className="font-mono text-zinc-200">{info.data_dir}</span>
+          </div>
+          <div className="text-zinc-600">
+            {info.configured_via === 'ui' && '설정에서 변경됨'}
+            {info.configured_via === 'env' && '시작 환경변수(HOLY_DATA_DIR) 사용 중 — 아래에서 바꾸면 설정이 우선합니다'}
+            {info.configured_via === 'default' && '기본 경로 사용 중'}
+          </div>
+        </div>
+      )}
+
+      {errMsg && (
+        <div className="flex items-center gap-2 text-sm text-amber-400">
+          <AlertTriangle size={16} />
+          {errMsg}
+        </div>
+      )}
+      {phase === 'done' && (
+        <div className="flex items-center gap-2 text-sm text-green-400">
+          <CheckCircle2 size={16} />
+          저장 위치 변경 완료! 기존 곡 데이터도 모두 옮겼어요.
+        </div>
+      )}
+
+      {phase === 'saving' && (
+        <div className="flex items-center gap-2 text-sm text-blue-400">
+          <RefreshCw size={15} className="animate-spin" />
+          데이터 이동 중… (용량에 따라 몇 분 걸릴 수 있어요)
+        </div>
+      )}
+      {phase === 'restarting' && (
+        <div className="flex items-center gap-2 text-sm text-blue-400">
+          <RefreshCw size={15} className="animate-spin" />
+          재시작 중… 창이 잠깐 끊겨도 그대로 기다려주세요.
+        </div>
+      )}
+
+      <div className="flex flex-col sm:flex-row gap-2">
+        <input
+          value={path}
+          onChange={(e) => setPath(e.target.value)}
+          placeholder="/Volumes/Pegasus R6/Practice Machine Data"
+          disabled={phase !== 'idle'}
+          className="flex-1 px-3 py-2 rounded-lg border border-zinc-700 text-sm bg-zinc-950 text-zinc-200 font-mono disabled:opacity-40"
+          aria-label="새 저장 경로"
+        />
+        <button
+          onClick={save}
+          disabled={phase !== 'idle' || !path.trim()}
+          className="px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-500 text-sm font-semibold disabled:opacity-40"
+        >
+          저장
+        </button>
+      </div>
+    </div>
+  );
+}
+
 type UpdateStatusResp = {
   version: string;
   configured: boolean;
@@ -226,6 +355,8 @@ export default function SettingsPage() {
         </div>
 
         <UpdateCard />
+
+        <DataDirCard />
 
         <div className="rounded-xl border border-zinc-800 bg-zinc-950/60 p-5 space-y-4">
           <div>
