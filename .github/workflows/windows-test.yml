@@ -10,6 +10,9 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 30
     steps:
+      - name: Checkout repo (upcoming installer/scripts)
+        uses: actions/checkout@v4
+
       - name: Download latest release (Windows zip)
         shell: pwsh
         env:
@@ -33,9 +36,24 @@ jobs:
           "appdir=$($dir.FullName)" >> $env:GITHUB_OUTPUT
           Write-Host "app dir: $($dir.FullName)"
 
+      - name: Overlay repo installer/scripts (test upcoming version)
+        shell: pwsh
+        working-directory: ${{ steps.locate.outputs.appdir }}
+        run: |
+          Copy-Item "windows_install.ps1" -Destination "." -Force
+          Copy-Item "windows_uv.ps1" -Destination "." -Force
+          Copy-Item "requirements-windows.txt" -Destination "." -Force
+          Copy-Item "tray_app.pyw" -Destination "." -Force
+          Copy-Item "START_TRAY.bat" -Destination "." -Force
+          New-Item -ItemType Directory -Force -Path "assets" | Out-Null
+          Copy-Item "assets/pm.ico","assets/pm.png" -Destination "assets" -Force
+          Get-ChildItem -Filter "windows_*"
+
       - name: Install (venv + dependencies)
         shell: pwsh
         working-directory: ${{ steps.locate.outputs.appdir }}
+        env:
+          PM_HEADLESS: "1"
         run: |
           powershell -NoProfile -ExecutionPolicy Bypass -File ".\windows_install.ps1"
           if (-not (Test-Path "backend\venv\Scripts\python.exe")) {
