@@ -20,6 +20,9 @@ cp launcher.sh install.sh run.sh uninstall.sh "$STAGE/"
 cp README*.txt README*.md "$STAGE/" 2>/dev/null || true
 cp windows_*.ps1 "$STAGE/" 2>/dev/null || true
 cp *.bat "$STAGE/" 2>/dev/null || true
+cp tray_app.pyw requirements-windows.txt "$STAGE/" 2>/dev/null || true
+mkdir -p "$STAGE/assets" 2>/dev/null || true
+cp assets/pm.ico assets/pm.png "$STAGE/assets/" 2>/dev/null || true
 echo "$VERSION" > "$STAGE/VERSION"
 
 OUT_ABS="$(pwd)/dist/update-v${VERSION}.zip"

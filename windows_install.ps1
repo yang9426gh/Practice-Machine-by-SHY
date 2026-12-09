@@ -121,6 +121,36 @@ if (-not (Test-Path (Join-Path $Root "frontend\out\index.html"))) {
     Write-Host "⚠ frontend\out\index.html 없음 — 이 패키지에는 빌드물이 포함되어 있어야 합니다. (재빌드 안내: 개발자 README 참고)"
 }
 
+# ---------- 6) 시작메뉴 바로가기 ----------
+try {
+    $startMenu = [Environment]::GetFolderPath("Programs")
+    $lnkDir = Join-Path $startMenu "Practice Machine by SHY"
+    New-Item -ItemType Directory -Force -Path $lnkDir | Out-Null
+    foreach ($pair in @(@("Practice Machine (트레이).lnk", "START_TRAY.bat"), @("Practice Machine (콘솔).lnk", "START.bat"))) {
+        $lnk = $wsh.CreateShortcut((Join-Path $lnkDir $pair[0]))
+        $lnk.TargetPath = (Join-Path $Root $pair[1])
+        $lnk.WorkingDirectory = $Root
+        $lnk.Save()
+    }
+    Write-Host "✔ 시작메뉴 바로가기 생성 완료"
+} catch {
+    Write-Host "⚠ 시작메뉴 바로가기 생성 실패: $($_.Exception.Message)"
+}
+
+# ---------- 7) 부팅 자동시작 (headless=자동 등록, 대화형=Y/N 질의) ----------
+$schedName = "PracticeMachine-Tray"
+$doAuto = $true
+if (-not $Headless) {
+    $ans = Read-Host "부팅 시 자동 시작하시겠습니까? [Y/n]"
+    if ($ans -match "^[Nn]") { $doAuto = $false }
+}
+if ($doAuto) {
+    $scht = Join-Path $Root "START_TRAY.bat"
+    schtasks /Create /F /TN $schedName /TR "`"$scht`"" /SC ONLOGON /RL LIMITED 2>$null | Out-Null
+    if ($LASTEXITCODE -eq 0) { Write-Host "✔ 부팅 시 자동 시작 등록 (schtasks: $schedName)" }
+    else { Write-Host "⚠ 자동 시작 등록 실패 — 필요 시 수동 등록: schtasks /Create /F /TN $schedName /TR \`"$scht\`" /SC ONLOGON" }
+}
+
 Write-Host ""
 Write-Host "✅ 설치 완료! START_TRAY.bat (트레이 모드, 권장) 또는 START.bat 을 실행하세요."
 if (-not $Headless) { $wsh.Popup("설치가 완료되었습니다. START_TRAY.bat을 실행해 주세요.", 0, "Practice Machine by SHY - 설치 완료") | Out-Null }

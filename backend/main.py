@@ -37,6 +37,17 @@ def wav_duration_seconds(path: str) -> float:
 
 app = FastAPI()
 
+# ---------- 첫실행 워밍업: Demucs 가중치를 백그라운드에서 선다운로드 ----------
+# (첫 실제 스텝 분리가 큰 다운로드 때문에 멈추는 것을 방지)
+try:
+    from warmup import start_warmup
+
+    @app.on_event("startup")
+    def _pm_warmup_on_startup() -> None:
+        start_warmup(os.environ.get("HOLY_DEMUCS_MODEL", "htdemucs_6s"))
+except Exception as _warmup_err:
+    print(f"[warmup] disabled: {_warmup_err}")
+
 
 # -----------------------------
 # Queue / background worker

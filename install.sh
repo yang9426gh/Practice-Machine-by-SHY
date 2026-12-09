@@ -15,6 +15,9 @@ set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")"
 ROOT="$(pwd)"
 
+# Applio 패턴: mac/linux에서는 .bat 파일이 불필요 — 설치 시 정리
+find . -maxdepth 1 -iname "*.bat" -delete 2>/dev/null || true
+
 # ---------- 0) 읽기전용 위치(DMG 등)에서 실행되면 바탕화면으로 복사 후 재실행 ----------
 # v1.6.1: DMG를 마운트한 채 그 안에서 실행하면 venv/런타임/로그 생성이 전부
 #         "Read-only file system"으로 실패함(실측: /Volumes 경로 직접 실행). 자동 복구.

@@ -20,7 +20,8 @@ rsync -a \
   --exclude '__pycache__' --exclude '*.pyc' \
   --exclude 'frontend/node_modules' --exclude 'frontend/.next' \
   --exclude '.git' --exclude 'runtime' --exclude 'dist' \
-  --exclude '.DS_Store' --exclude 'assets' --exclude 'make_icon.py' \
+  --exclude '.DS_Store' --exclude 'assets/app.icns' --exclude 'assets/app.iconset' --exclude 'assets/app_1024.png' \
+  --exclude 'make_icon.py' \
   --exclude 'build_package.sh' --exclude 'build_package_windows.sh' \
   --exclude '*.sh' --exclude '*.app' \
   --exclude 'tools' \
@@ -34,6 +35,11 @@ test -f "$STAGE/$APPNAME/STOP.bat"
 test -f "$STAGE/$APPNAME/TOGGLE_EXTERNAL.bat"
 test -f "$STAGE/$APPNAME/UNINSTALL.bat"
 test -f "$STAGE/$APPNAME/windows_install.ps1"
+test -f "$STAGE/$APPNAME/windows_uv.ps1"
+test -f "$STAGE/$APPNAME/START_TRAY.bat"
+test -f "$STAGE/$APPNAME/tray_app.pyw"
+test -f "$STAGE/$APPNAME/requirements-windows.txt"
+test -f "$STAGE/$APPNAME/assets/pm.ico"
 test -f "$STAGE/$APPNAME/README-WINDOWS.txt"
 test -f "$STAGE/$APPNAME/frontend/out/index.html"
 test -f "$STAGE/$APPNAME/backend/main.py"
