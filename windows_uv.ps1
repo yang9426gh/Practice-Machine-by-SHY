@@ -1,4 +1,4 @@
-# PM installer — uv bootstrap helpers (Windows)
+﻿# PM installer — uv bootstrap helpers (Windows)
 # Provides: Ensure-Uv, Install-PMVenv
 # The fast path: uv downloads its own Python 3.12, so the system Python is irrelevant.
 
