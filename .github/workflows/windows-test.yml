@@ -42,6 +42,16 @@ jobs:
             Write-Error "venv python.exe not found after install"
             exit 1
           }
+          if (-not (Test-Path "backend\venv\Scripts\pythonw.exe")) {
+            Write-Error "pythonw.exe not found"
+            exit 1
+          }
+
+      - name: Tray launcher import test
+        shell: pwsh
+        working-directory: ${{ steps.locate.outputs.appdir }}
+        run: |
+          & "backend\venv\Scripts\python.exe" -c "import sys; sys.path.insert(0, '.'); import tray_app; print('tray_app import OK'); print('settings:', tray_app.read_settings())"
 
       - name: Start server
         shell: pwsh

@@ -75,6 +75,12 @@ if ($LASTEXITCODE -ne 0) {
     Write-Host "📦 의존성 설치 중 (PyTorch 다운로드 포함 — 몇 분 소요)..."
     & $VenvPy -m pip install --upgrade pip
     & $VenvPy -m pip install -r (Join-Path $Root "backend\requirements.txt")
+    # ---------- Windows-only extras (tray launcher) ----------
+    $ReqWin = Join-Path $Root "requirements-windows.txt"
+    if (Test-Path $ReqWin) {
+        Write-Host "📦 Windows 전용 구성요소 설치 (트레이)..."
+        & $VenvPy -m pip install -r $ReqWin
+    }
     if ($LASTEXITCODE -ne 0) {
         Write-Host "❌ 의존성 설치 실패 — 위 로그 확인"
         $wsh.Popup("의존성 설치에 실패했습니다. 창의 로그를 확인해 주세요.", 0, "Practice Machine by SHY - 설치 실패") | Out-Null
