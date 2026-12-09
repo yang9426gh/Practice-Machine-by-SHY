@@ -1,0 +1,76 @@
+name: Windows smoke test
+
+on:
+  workflow_dispatch:
+  release:
+    types: [published]
+
+jobs:
+  windows-test:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - name: Download latest release (Windows zip)
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download --repo ${{ github.repository }} --pattern "*windows.zip" --dir .
+          Get-ChildItem -Filter "*.zip"
+
+      - name: Extract
+        shell: pwsh
+        run: |
+          Expand-Archive -Path "*windows.zip" -DestinationPath . -Force
+          Get-ChildItem -Directory
+
+      - name: Locate app folder
+        id: locate
+        shell: pwsh
+        run: |
+          $dir = Get-ChildItem -Directory | Where-Object Name -like "Practice Machine*" | Select-Object -First 1
+          if (-not $dir) { Write-Error "app folder not found"; exit 1 }
+          "appdir=$($dir.FullName)" >> $env:GITHUB_OUTPUT
+          Write-Host "app dir: $($dir.FullName)"
+
+      - name: Install (venv + dependencies)
+        shell: pwsh
+        working-directory: ${{ steps.locate.outputs.appdir }}
+        run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -File ".\windows_install.ps1"
+          if (-not (Test-Path "backend\venv\Scripts\python.exe")) {
+            Write-Error "venv python.exe not found after install"
+            exit 1
+          }
+
+      - name: Start server
+        shell: pwsh
+        working-directory: ${{ steps.locate.outputs.appdir }}
+        run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -File ".\windows_start.ps1"
+
+      - name: Health check
+        shell: pwsh
+        run: |
+          $r = Invoke-WebRequest -UseBasicParsing -Uri "http://127.0.0.1:8011/" -TimeoutSec 15
+          Write-Host "/ HTTP $($r.StatusCode), $($r.Content.Length) bytes"
+          if ($r.StatusCode -ne 200) { exit 1 }
+          Write-Host "OK: server is up and serving on Windows"
+
+      - name: Show server logs
+        if: always()
+        shell: pwsh
+        working-directory: ${{ steps.locate.outputs.appdir }}
+        run: |
+          if (Test-Path "backend\run.log") { Write-Host "--- run.log (last 30) ---"; Get-Content "backend\run.log" | Select-Object -Last 30 }
+          if (Test-Path "backend\run.err") { Write-Host "--- run.err (last 60) ---"; Get-Content "backend\run.err" | Select-Object -Last 60 }
+
+      - name: Upload logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pm-windows-logs
+          path: |
+            **/backend/run.log
+            **/backend/run.err
+          if-no-files-found: ignore
