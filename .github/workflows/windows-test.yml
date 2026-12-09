@@ -38,16 +38,17 @@ jobs:
 
       - name: Overlay repo installer/scripts (test upcoming version)
         shell: pwsh
-        working-directory: ${{ steps.locate.outputs.appdir }}
         run: |
-          Copy-Item "windows_install.ps1" -Destination "." -Force
-          Copy-Item "windows_uv.ps1" -Destination "." -Force
-          Copy-Item "requirements-windows.txt" -Destination "." -Force
-          Copy-Item "tray_app.pyw" -Destination "." -Force
-          Copy-Item "START_TRAY.bat" -Destination "." -Force
-          New-Item -ItemType Directory -Force -Path "assets" | Out-Null
-          Copy-Item "assets/pm.ico","assets/pm.png" -Destination "assets" -Force
-          Get-ChildItem -Filter "windows_*"
+          $app = Get-ChildItem -Directory | Where-Object Name -like "Practice Machine*" | Select-Object -First 1
+          if (-not $app) { Write-Error "app folder not found"; exit 1 }
+          $files = @("windows_install.ps1","windows_uv.ps1","requirements-windows.txt","tray_app.pyw","START_TRAY.bat")
+          foreach ($f in $files) {
+            if (Test-Path $f) { Copy-Item $f -Destination $app.FullName -Force }
+            else { Write-Error "missing overlay file: $f"; exit 1 }
+          }
+          New-Item -ItemType Directory -Force -Path (Join-Path $app.FullName "assets") | Out-Null
+          Copy-Item "assets/pm.ico","assets/pm.png" -Destination (Join-Path $app.FullName "assets") -Force
+          Write-Host "overlay done -> $($app.FullName)"
 
       - name: Install (venv + dependencies)
         shell: pwsh
