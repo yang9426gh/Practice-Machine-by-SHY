@@ -2602,7 +2602,31 @@ export default function KaraokePage() {
             </div>
           </div>
         ) : (
-          <div className="h-full flex items-center justify-center text-zinc-600 text-sm">Library에서 곡을 선택하세요</div>
+          <div className="h-full w-full flex items-center justify-center px-6">
+            <div className="max-w-md w-full rounded-2xl border border-zinc-800 bg-zinc-950/70 p-6 text-center space-y-4 shadow-lg">
+              <div className="text-2xl">🎤</div>
+              <div className="text-zinc-100 font-semibold">곡을 선택해 연습을 시작하세요</div>
+              <p className="text-xs text-zinc-400 leading-relaxed">
+                Library에서 곡을 고르면 코드 · 가사 · 스템 분리가 준비된
+                <br />
+                연습 화면이 자동으로 열립니다.
+              </p>
+              <button
+                onClick={async () => {
+                  await unloadAudio();
+                  router.push("/library");
+                }}
+                className="px-4 py-2 rounded-lg border border-zinc-700 hover:bg-zinc-900 text-sm"
+              >
+                Library 열기
+              </button>
+              <div className="text-[11px] text-zinc-500 border-t border-zinc-800 pt-3">
+                💡 노래 추가는 Library 화면 상단에서 YouTube URL을 붙여넣거나
+                <br />
+                오디오 파일을 직접 추가할 수 있어요
+              </div>
+            </div>
+          </div>
         )}
 
         {toastMsg ? (
