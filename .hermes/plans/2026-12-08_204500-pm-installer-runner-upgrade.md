@@ -94,6 +94,17 @@
 - master_capable 등 Dante 관련 없음
 - 릴리스는 기존 5~6 사용자에게 자동 푸시됨 — pm-release 스킬 게이트 준수 (SHY 승인 후)
 
+## 진행 상황 (2026-12-08 업데이트)
+- ✅ Task 1-3 (Phase 1): windows_uv.ps1 + uv 빠른 경로 + headless 안전 + BOM 수정 + CI 오버레이 — 커밋 4857c00
+- ✅ Task 4: Windows CI 실측 — ① v1.7.1 zip: 시스템 Python venv 생성 실패(재현) ② BOM 수정 후 uv 경로: **GREEN 1m46s** (run 48210482051)
+- ✅ Task 5: INSTALL/README 안내 갱신 (START_TRAY 권장)
+- ✅ Task 6: backend/warmup.py — startup 이벤트에서 Demucs 가중치 백그라운드 선다운로드 (main.py 훅)
+- ✅ Task 7: MPS — **이미 구현돼 있었음** (processor.py:367 demucs --device mps → CPU 폴백) — 계획서 작성 시 미파악
+- ✅ Task 8: 시작메뉴 바로가기(트레이/콘솔 2종) + 부팅 자동시작(헤드리스=자동, 대화형=Y/N) — windows_install.ps1 §6-7
+- ✅ Task 9: mac install.sh .bat 정리 1줄
+- ✅ 패키징: build_package_windows.sh (assets 제외 → mac 전용물만 제외로 수정 + 신규 파일 필수검증 5건) + build_update_zip.sh (tray_app.pyw·requirements-windows.txt·아이콘 포함)
+- 🔄 Task 10: v1.7.3 릴리스 — **SHY 승인 대기** (CI run 48211467487 검증 통과 후)
+
 ## Open Questions
 - Windows 설치 위치: 기본은 zip 해제 위치(현행 유지) vs Program Files 설치? → 현행 유지 권장 (휴대성·권한 문제 없음)
 
