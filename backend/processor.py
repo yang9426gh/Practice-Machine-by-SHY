@@ -363,9 +363,20 @@ def separate_stems(
         output_dir,
     ]
 
-    # Try Apple Silicon acceleration (MPS) first; if it fails, fall back to CPU.
+        # Try Apple Silicon acceleration (MPS) first; if it fails, fall back to CPU.
     cmd = base_cmd + ["--device", "mps", input_file]
     print(f"[*] Demucs cmd (try mps): {' '.join(cmd)}")
+
+    # demucs가 저장 시 시스템 ffmpeg을 PATH에서 호출하므로, 번들 ffmpeg 경로를
+    # 서브프로세스 env의 PATH 앞에 물려준다 (클린 Windows: 시스템 ffmpeg 없음 — 실측 버그)
+    demucs_env = os.environ.copy()
+    try:
+        from ffmpeg_locate import ffmpeg_bin
+        ff_dir = os.path.dirname(ffmpeg_bin())
+        if ff_dir:
+            demucs_env["PATH"] = ff_dir + os.pathsep + demucs_env.get("PATH", "")
+    except Exception:
+        pass
 
     proc = subprocess.Popen(
         cmd,
@@ -375,6 +386,7 @@ def separate_stems(
         text=True,
         bufsize=1,
         universal_newlines=True,
+        env=demucs_env,
     )
     if proc_cb:
         proc_cb(proc)
@@ -419,6 +431,7 @@ def separate_stems(
             text=True,
             bufsize=1,
             universal_newlines=True,
+            env=demucs_env,
         )
         if proc_cb:
             proc_cb(proc2)
