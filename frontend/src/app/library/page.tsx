@@ -95,6 +95,7 @@ export default function LibraryPage() {
   const [ytQuery, setYtQuery] = useState("");
   const [ytResults, setYtResults] = useState<YtResult[]>([]);
   const [ytBusy, setYtBusy] = useState(false);
+  const [ytSearched, setYtSearched] = useState(false);
   const [ytAdded, setYtAdded] = useState<Record<string, boolean>>({});
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -192,11 +193,12 @@ export default function LibraryPage() {
   const ytSearch = async () => {
     if (!ytQuery.trim() || ytBusy) return;
     setYtBusy(true);
+    setYtSearched(true);
     try {
       const r = await fetch(
         `${BACKEND}/yt/search?q=${encodeURIComponent(ytQuery.trim())}&limit=15`
       );
-      const j = await r.json();
+      const j = await r.json().catch(() => ({}));
       if (!r.ok) {
         toast(j?.detail || "검색 실패");
         setYtResults([]);
@@ -220,7 +222,7 @@ export default function LibraryPage() {
         )}&thumbnail_url=${encodeURIComponent(thumb)}`,
         { method: "POST" }
       );
-      const j = await r.json();
+      const j = await r.json().catch(() => ({}));
       if (!r.ok) {
         toast(j?.detail === "Queue is full (max 5)" ? "큐 가득 참 (최대 5개)" : "추가 실패");
         setYtAdded((p) => ({ ...p, [id]: false }));
@@ -796,7 +798,7 @@ export default function LibraryPage() {
                 value={ytQuery}
                 onChange={(e) => setYtQuery(e.target.value)}
                 onKeyDown={(e) => {
-                  if (e.key === "Enter") ytSearch();
+                  if (e.key === "Enter" && !e.nativeEvent.isComposing) ytSearch();
                 }}
               />
               <button
@@ -812,7 +814,12 @@ export default function LibraryPage() {
                 {ytResults.map((r) => (
                   <div key={r.id} className="flex items-center gap-3 rounded-xl border border-zinc-800 p-2">
                     {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src={r.thumbnail || ""} alt="" className="w-16 h-10 object-cover rounded-md shrink-0 bg-zinc-800" />
+                    <img
+                      src={r.thumbnail || ""}
+                      alt=""
+                      onError={(e) => { e.currentTarget.style.visibility = "hidden"; }}
+                      className="w-16 h-10 object-cover rounded-md shrink-0 bg-zinc-800"
+                    />
                     <div className="min-w-0 flex-1">
                       <div className="text-sm text-zinc-200 truncate">{r.title}</div>
                       <div className="text-[11px] text-zinc-500 truncate">
@@ -829,6 +836,10 @@ export default function LibraryPage() {
                     </button>
                   </div>
                 ))}
+              </div>
+            ) : ytSearched && !ytBusy ? (
+              <div className="mt-3 rounded-xl border border-zinc-800 bg-zinc-950/50 px-4 py-3 text-xs text-zinc-500 text-center">
+                검색 결과가 없습니다 — 다른 키워드로 시도해 보세요
               </div>
             ) : null}
           </div>

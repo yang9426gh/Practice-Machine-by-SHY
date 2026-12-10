@@ -772,20 +772,27 @@ async def yt_search(q: str = "", limit: int = 12):
         cmd += ["--cookies-from-browser", cfb]
 
     def _run():
-        proc = subprocess.run(cmd, capture_output=True, timeout=90)
-        return proc
+        proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        try:
+            out, _e = proc.communicate(timeout=90)
+            return proc.returncode, out
+        except subprocess.TimeoutExpired:
+            # 자식 프로세스 잔류 방지 — kill 후 정리
+            proc.kill()
+            proc.communicate()
+            raise subprocess.TimeoutExpired(cmd, 90)
 
     try:
-        proc = await run_in_threadpool(_run)
+        rc, out_b = await run_in_threadpool(_run)
     except subprocess.TimeoutExpired:
         raise HTTPException(status_code=504, detail="search timeout")
 
-    if proc.returncode != 0 or not proc.stdout:
-        detail = (proc.stderr or b"").decode(errors="ignore")[-200:] or "search failed"
+    if rc != 0 or not out_b:
+        detail = (out_b or b"").decode(errors="ignore")[-200:] or "search failed"
         raise HTTPException(status_code=500, detail=detail)
 
     try:
-        data = json.loads(proc.stdout.decode(errors="ignore"))
+        data = json.loads(out_b.decode(errors="ignore"))
     except Exception:
         raise HTTPException(status_code=500, detail="invalid yt-dlp output")
 

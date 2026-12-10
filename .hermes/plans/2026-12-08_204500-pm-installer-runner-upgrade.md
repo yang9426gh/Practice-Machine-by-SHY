@@ -125,6 +125,13 @@
 ### 적용 완료 (커밋 54b2267)
 - 빈 상태 온보딩 카드: 🎤 제목 + 설명 + [Library 열기] + 💡 노래 추가 팁 — 프론트 out/ 빌드, 라이브 8011 즉시 반영 확인 (스크린샷 검증)
 
+### 신규: YouTube 검색 탭 (2026-12-09, 커밋 d588307) — 확장 계획 대체
+- **결정**: Chrome 확장은 CWS 게시 불가(YouTube 다운로더 정책) + Chrome 137+ --load-extension 제거 + Forcelist는 AD/MDM 머신만 지원(조사 확인) → **확장 없이 해결하는 방향으로 전환**
+- 백엔드: `GET /yt/search?q=&limit=` — yt-dlp ytsearch --flat-playlist -J (cookies-from-browser env 지원) + main.py에 json/sys import 추가
+- 프론트: Library ADD NEW SONG 카드에 검색창 + 결과 카드(썸네일·길이·업로더) + [+ Queue] → 기존 /queue POST 재사용
+- **E2E 실측**: UI에서 "아이유" 검색 → 결과 표시 → + Queue 클릭 → demucs 분리 자동 시작(56% 확인) — 확장·클립보드·외부 브라우저 전부 불필요
+- 남은 후보: 클립보드 감시(트레이 토글), pywebview 내장 브라우저(로그인 제약 주의) — 검색 탭으로 대부분 커버돼 우선순위 하향
+
 ### 남은 UI/UX 과제 (우선순위)
 1. 각 뷰 제목 + 한 줄 설명 패턴 (Library/Settings에도)
 2. 로딩 스켈레톤 (스텝 분리 진행률은 이미 백엔드 폴링 있음 → UI 노출 강화)
