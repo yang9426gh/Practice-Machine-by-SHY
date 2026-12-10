@@ -43,6 +43,15 @@ type PmdItem = {
   chords_lrc: string | null;
 };
 
+type YtResult = {
+  id: string;
+  url: string;
+  title: string | null;
+  duration: number | null;
+  uploader: string | null;
+  thumbnail: string | null;
+};
+
 type QueueItem = {
   video_id: string;
   url: string;
@@ -82,6 +91,11 @@ export default function LibraryPage() {
   const [queueUrl, setQueueUrl] = useState("");
   const [queueBusy, setQueueBusy] = useState(false);
   const [toastMsg, setToastMsg] = useState("");
+  // ---------- YouTube 검색 state ----------
+  const [ytQuery, setYtQuery] = useState("");
+  const [ytResults, setYtResults] = useState<YtResult[]>([]);
+  const [ytBusy, setYtBusy] = useState(false);
+  const [ytAdded, setYtAdded] = useState<Record<string, boolean>>({});
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const toast = (msg: string) => {
@@ -172,6 +186,66 @@ export default function LibraryPage() {
     } finally {
       setQueueBusy(false);
     }
+  };
+
+  // ---------- YouTube 검색 ----------
+  const ytSearch = async () => {
+    if (!ytQuery.trim() || ytBusy) return;
+    setYtBusy(true);
+    try {
+      const r = await fetch(
+        `${BACKEND}/yt/search?q=${encodeURIComponent(ytQuery.trim())}&limit=15`
+      );
+      const j = await r.json();
+      if (!r.ok) {
+        toast(j?.detail || "검색 실패");
+        setYtResults([]);
+      } else {
+        setYtResults(j.results || []);
+        setYtAdded({});
+      }
+    } catch {
+      toast("검색 실패 — 서버 확인");
+    } finally {
+      setYtBusy(false);
+    }
+  };
+
+  const addToQueueById = async (id: string, thumb: string) => {
+    setYtAdded((p) => ({ ...p, [id]: true }));
+    try {
+      const r = await fetch(
+        `${BACKEND}/queue?url=${encodeURIComponent(
+          `https://www.youtube.com/watch?v=${id}`
+        )}&thumbnail_url=${encodeURIComponent(thumb)}`,
+        { method: "POST" }
+      );
+      const j = await r.json();
+      if (!r.ok) {
+        toast(j?.detail === "Queue is full (max 5)" ? "큐 가득 참 (최대 5개)" : "추가 실패");
+        setYtAdded((p) => ({ ...p, [id]: false }));
+      } else if (j.status === "completed") {
+        toast("이미 준비된 곡입니다 — 아래에서 바로 재생");
+      } else if (j.status === "already_queued") {
+        toast("이미 큐에 있습니다");
+      } else {
+        toast("큐에 추가됨");
+      }
+      await refreshQueue();
+    } catch {
+      toast("추가 실패 — 서버 확인");
+      setYtAdded((p) => ({ ...p, [id]: false }));
+    }
+  };
+
+  const fmtDur = (sec: number | null | undefined) => {
+    if (sec == null || !isFinite(sec)) return "";
+    const h = Math.floor(sec / 3600);
+    const m = Math.floor((sec % 3600) / 60);
+    const s = Math.floor(sec % 60);
+    return h > 0
+      ? `${h}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`
+      : `${m}:${String(s).padStart(2, "0")}`;
   };
 
   const removeFromQueue = async (vid: string) => {
@@ -711,6 +785,52 @@ export default function LibraryPage() {
             >
               {queueBusy ? "추가 중…" : "+ Queue"}
             </button>
+          </div>
+
+          {/* ---------- YouTube 검색 (yt-dlp — 확장/외부 브라우저 불필요) ---------- */}
+          <div className="mt-3 pt-3 border-t border-zinc-800">
+            <div className="flex items-center gap-2">
+              <input
+                className="flex-1 bg-zinc-900 border border-zinc-700 rounded-lg px-3 py-2.5 text-sm"
+                placeholder="YouTube에서 검색 (곡 제목 · 가수)"
+                value={ytQuery}
+                onChange={(e) => setYtQuery(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") ytSearch();
+                }}
+              />
+              <button
+                onClick={ytSearch}
+                disabled={ytBusy || !ytQuery.trim()}
+                className="px-4 py-2.5 rounded-lg border border-zinc-600 text-sm bg-zinc-900 hover:bg-zinc-800 disabled:opacity-50 whitespace-nowrap"
+              >
+                {ytBusy ? "검색 중…" : "🔍 검색"}
+              </button>
+            </div>
+            {ytResults.length > 0 ? (
+              <div className="mt-3 space-y-2 max-h-72 overflow-y-auto">
+                {ytResults.map((r) => (
+                  <div key={r.id} className="flex items-center gap-3 rounded-xl border border-zinc-800 p-2">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src={r.thumbnail || ""} alt="" className="w-16 h-10 object-cover rounded-md shrink-0 bg-zinc-800" />
+                    <div className="min-w-0 flex-1">
+                      <div className="text-sm text-zinc-200 truncate">{r.title}</div>
+                      <div className="text-[11px] text-zinc-500 truncate">
+                        {r.uploader}
+                        {r.duration != null ? ` · ${fmtDur(r.duration)}` : ""}
+                      </div>
+                    </div>
+                    <button
+                      onClick={() => addToQueueById(r.id, r.thumbnail || "")}
+                      disabled={ytAdded[r.id] || queueBusy}
+                      className="px-3 py-1.5 rounded-lg border border-zinc-600 text-xs hover:bg-zinc-800 disabled:opacity-50 shrink-0"
+                    >
+                      {ytAdded[r.id] ? "추가됨" : "+ Queue"}
+                    </button>
+                  </div>
+                ))}
+              </div>
+            ) : null}
           </div>
 
           {/* 큐 목록 (썸네일 + 원형 progress) */}

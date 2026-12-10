@@ -7,9 +7,11 @@ from fastapi import Body
 from starlette.concurrency import run_in_threadpool
 from pydantic import BaseModel
 import os
+import json
 import shutil
 import hashlib
 import subprocess
+import sys
 import threading
 import traceback
 from typing import Optional
@@ -750,6 +752,61 @@ async def meta(video_id: str):
         raise
     except Exception as e:
         raise HTTPException(status_code=404, detail=f"No metadata available: {e}")
+
+
+@app.get("/yt/search")
+async def yt_search(q: str = "", limit: int = 12):
+    """YouTube 검색 (yt-dlp ytsearch — 브라우저/확장 불필요)."""
+    q = (q or "").strip()
+    if not q:
+        raise HTTPException(status_code=400, detail="empty query")
+    limit = max(1, min(25, limit))
+
+    cmd = [
+        sys.executable, "-m", "yt_dlp",
+        f"ytsearch{limit}:{q}",
+        "--flat-playlist", "-J", "--no-check-certificate",
+    ]
+    cfb = os.environ.get("HOLY_YTDLP_COOKIES_FROM_BROWSER", "").strip()
+    if cfb:
+        cmd += ["--cookies-from-browser", cfb]
+
+    def _run():
+        proc = subprocess.run(cmd, capture_output=True, timeout=90)
+        return proc
+
+    try:
+        proc = await run_in_threadpool(_run)
+    except subprocess.TimeoutExpired:
+        raise HTTPException(status_code=504, detail="search timeout")
+
+    if proc.returncode != 0 or not proc.stdout:
+        detail = (proc.stderr or b"").decode(errors="ignore")[-200:] or "search failed"
+        raise HTTPException(status_code=500, detail=detail)
+
+    try:
+        data = json.loads(proc.stdout.decode(errors="ignore"))
+    except Exception:
+        raise HTTPException(status_code=500, detail="invalid yt-dlp output")
+
+    results = []
+    for e in data.get("entries") or []:
+        vid = e.get("id")
+        if not vid:
+            continue
+        thumbs = e.get("thumbnails") or []
+        thumb = None
+        if thumbs:
+            thumb = (thumbs[-1] or {}).get("url")
+        results.append({
+            "id": vid,
+            "url": f"https://www.youtube.com/watch?v={vid}",
+            "title": e.get("title"),
+            "duration": e.get("duration"),
+            "uploader": e.get("uploader") or e.get("channel"),
+            "thumbnail": thumb or f"https://i.ytimg.com/vi/{vid}/mqdefault.jpg",
+        })
+    return {"results": results}
 
 
 @app.get("/jobs")
