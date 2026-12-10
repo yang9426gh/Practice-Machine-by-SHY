@@ -93,7 +93,7 @@ if (-not (Test-Path $VenvPy)) {
 }
 
 # ---------- 4) 의존성 (PyTorch 포함 — 첫 설치는 몇 분) ----------
-& $VenvPy -c "import fastapi, uvicorn, demucs, soundfile, imageio_ffmpeg, yt_dlp" 2>$null
+& $VenvPy -c "import fastapi, uvicorn, demucs, soundfile, imageio_ffmpeg, yt_dlp, pystray, PIL" 2>$null
 if ($LASTEXITCODE -ne 0) {
     Write-Host "📦 의존성 설치 중 (PyTorch 다운로드 포함 — 몇 분 소요)..."
     & $VenvPy -m pip install --upgrade pip
@@ -137,10 +137,12 @@ try {
     Write-Host "⚠ 시작메뉴 바로가기 생성 실패: $($_.Exception.Message)"
 }
 
-# ---------- 7) 부팅 자동시작 (headless=자동 등록, 대화형=Y/N 질의) ----------
+# ---------- 7) 부팅 자동시작 (대화형=Y/N 질의, headless는 PM_AUTOSTART=1일 때만) ----------
 $schedName = "PracticeMachine-Tray"
 $doAuto = $true
-if (-not $Headless) {
+if ($Headless) {
+    $doAuto = ($env:PM_AUTOSTART -eq "1")
+} else {
     $ans = Read-Host "부팅 시 자동 시작하시겠습니까? [Y/n]"
     if ($ans -match "^[Nn]") { $doAuto = $false }
 }

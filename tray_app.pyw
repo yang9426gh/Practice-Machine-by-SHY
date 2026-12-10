@@ -28,9 +28,10 @@ def read_settings():
     if f.exists():
         for line in f.read_text(encoding="utf-8", errors="ignore").splitlines():
             line = line.strip()
-            if line.startswith("HOLY_HOST"):
+            key = line.split("=", 1)[0].strip()
+            if key == "HOLY_HOST":
                 host = line.split("=", 1)[1].strip()
-            elif line.startswith("HOLY_PORT"):
+            elif key == "HOLY_PORT":
                 try:
                     port = int(line.split("=", 1)[1].strip())
                 except ValueError:
@@ -58,11 +59,19 @@ def start_server(icon=None, item=None):
     host, port = read_settings()
     log = open(str(BACKEND / "run.log"), "ab")
     err = open(str(BACKEND / "run.err"), "ab")
-    subprocess.Popen(
-        [pyw, "-m", "uvicorn", "main:app", "--host", host, "--port", str(port)],
-        cwd=str(BACKEND), stdout=log, stderr=err,
-        creationflags=CREATE_NO_WINDOW,
-    )
+    try:
+        subprocess.Popen(
+            [pyw, "-m", "uvicorn", "main:app", "--host", host, "--port", str(port)],
+            cwd=str(BACKEND), stdout=log, stderr=err,
+            creationflags=CREATE_NO_WINDOW,
+        )
+    finally:
+        # 자식이 핸들을 물려받았으므로 부모 쪽 사본은 닫아 핸들 누적 방지
+        for fh in (log, err):
+            try:
+                fh.close()
+            except Exception:
+                pass
     for _ in range(30):
         time.sleep(1)
         if server_up():
@@ -83,10 +92,9 @@ def stop_server(icon=None, item=None):
         except Exception:
             pass
     if not stopped and server_up():
-        # fall back: kill whatever holds the port via taskkill by name+port is
-        # unreliable without psutil; ask uvicorn to die by killing pythonw
-        subprocess.run(["taskkill", "/F", "/IM", "pythonw.exe"],
-                       creationflags=CREATE_NO_WINDOW, capture_output=True)
+        # fall back: PID 미확 시에도 전면 kill은 위험(타 앱 pythonw까지 종료) — 안내만 하고 종료
+        print("[tray] PID 미확인 — 작업관리자에서 Practice Machine 서버(pythonw)를 직접 종료하세요")
+        # unreliable without psutil; collateral-kill 방지를 위해 전면 taskkill 제거
         stopped = True
     try:
         pid_file.unlink()
@@ -114,8 +122,8 @@ def notify(icon, text):
 
 
 def status_watcher(icon):
-    host, port = read_settings()
     while True:
+        _, port = read_settings()  # 루프마다 재호출 — 설정 포트 변경 반영
         up = server_up()
         base = "Practice Machine by SHY"
         try:
