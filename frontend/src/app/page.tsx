@@ -416,6 +416,7 @@ export default function KaraokePage() {
     if (singMode) {
       if (prevMixModeRef.current === null) prevMixModeRef.current = mixMode;
       setMixMode({ kind: "vocal" });
+      setInstrumentsVol(100); // 싱 모드 = 반주 100% 고정 — 저장값에 따른 믹스 차이 방지
     } else if (prevMixModeRef.current !== null) {
       setMixMode(prevMixModeRef.current);
       prevMixModeRef.current = null;
@@ -1400,9 +1401,10 @@ export default function KaraokePage() {
       wireMasterOutput();
 
       // 폴백 피치시프트 노드 (ScriptProcessor — 정책 게이트 없음, 모든 환경 동작)
+      // 버퍼 4096: 메인 스레드 지터에 의한 언더런(글리치) 내성 강화
       if (!scriptPitchRef.current) {
         try {
-          const sp = ctx.createScriptProcessor(2048, 1, 2);
+          const sp = ctx.createScriptProcessor(4096, 1, 2);
           sp.onaudioprocess = (ev) => {
             const inp = ev.inputBuffer.getChannelData(0);
             const o0 = ev.outputBuffer.getChannelData(0);
