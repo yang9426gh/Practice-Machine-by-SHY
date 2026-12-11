@@ -129,6 +129,89 @@ function AccelerationCard() {
   );
 }
 
+function TelemetryCard() {
+  const [info, setInfo] = useState<{ enabled: boolean; configured: boolean } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState('');
+
+  useEffect(() => {
+    fetch('/settings/telemetry', { cache: 'no-store' })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => d && setInfo(d))
+      .catch(() => {});
+  }, []);
+
+  const toggle = async () => {
+    if (!info || busy) return;
+    setBusy(true);
+    setMsg('');
+    try {
+      const r = await fetch('/settings/telemetry', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ enabled: !info.enabled }),
+      });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(d.detail || '저장 실패');
+      setInfo({ enabled: !info.enabled, configured: d.configured ?? info.configured });
+    } catch (e) {
+      setMsg(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const downloadDiagnostics = async () => {
+    setMsg('');
+    try {
+      const r = await fetch('/settings/diagnostics', { cache: 'no-store' });
+      if (!r.ok) throw new Error('생성 실패');
+      const text = await r.text();
+      const blob = new Blob([text], { type: 'text/plain;charset=utf-8' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'pm-diagnostics.txt';
+      a.click();
+      URL.revokeObjectURL(a.href);
+    } catch (e) {
+      setMsg(e instanceof Error ? e.message : String(e));
+    }
+  };
+
+  return (
+    <div className="rounded-xl border border-zinc-800 bg-zinc-950/60 p-5 space-y-3">
+      <div className="text-sm font-semibold text-zinc-200">익명 사용 통계 & 진단 (Telemetry)</div>
+      <p className="text-xs text-zinc-500 leading-relaxed">
+        개발자가 기기별 문제를 파악할 수 있도록 익명 통계를 보냅니다. 수집 항목: 앱 버전 · OS · CPU/아키텍처 · GPU 종류 · 단계별 소요시간 · 오류 요약.
+        곡 URL, 제목, 개인 파일 경로는 수집하지 않습니다. 기본값은 꺼짐이며, 언제든 끌 수 있어요.
+      </p>
+      <label className={`flex items-center gap-3 ${busy ? 'opacity-50' : ''}`}>
+        <input
+          type="checkbox"
+          checked={info?.enabled ?? false}
+          onChange={toggle}
+          disabled={busy || info === null}
+          className="w-4 h-4 accent-emerald-500"
+        />
+        <span className="text-sm text-zinc-300">익명 사용 통계 보내기 (옵트인)</span>
+      </label>
+      {info && !info.configured && info.enabled && (
+        <p className="text-xs text-amber-500">전송 주소가 설정되지 않아 아직 전송되지 않습니다.</p>
+      )}
+      <div>
+        <button
+          onClick={downloadDiagnostics}
+          className="px-3 py-1.5 rounded-lg border border-zinc-600 text-xs hover:bg-zinc-800"
+        >
+          진단 정보 내보내기 (.txt)
+        </button>
+        <p className="text-[11px] text-zinc-500 mt-1">문의/버그 제보 시 이 파일을 첨부하면 원인 파악이 빨라집니다. 곡 URL이 포함될 수 있으니 공유 전 확인해 주세요.</p>
+      </div>
+      {msg && <p className="text-xs text-red-400">{msg}</p>}
+    </div>
+  );
+}
+
 function DataDirCard() {
   const [info, setInfo] = useState<DataDirResp | null>(null);
   const [path, setPath] = useState('');
@@ -427,6 +510,7 @@ export default function SettingsPage() {
         <UpdateCard />
 
         <AccelerationCard />
+        <TelemetryCard />
         <DataDirCard />
 
         <div className="rounded-xl border border-zinc-800 bg-zinc-950/60 p-5 space-y-4">

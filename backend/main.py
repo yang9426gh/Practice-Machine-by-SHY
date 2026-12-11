@@ -12,6 +12,7 @@ import shutil
 import hashlib
 import subprocess
 import sys
+import time
 import threading
 import traceback
 from typing import Optional
@@ -47,6 +48,12 @@ try:
     @app.on_event("startup")
     def _pm_warmup_on_startup() -> None:
         start_warmup(os.environ.get("HOLY_DEMUCS_MODEL", "htdemucs_6s"))
+        try:
+            import telemetry
+
+            telemetry.post_event("start", delay=30)  # 기동 통계 (옵트인 시에만 전송)
+        except Exception:
+            pass
 except Exception as _warmup_err:
     print(f"[warmup] disabled: {_warmup_err}")
 
@@ -540,6 +547,7 @@ async def clear_completed_queue():
 
 
 def run_pipeline(url: str, output_dir: str, task_id: str):
+    _t0 = time.time()
     try:
         if is_cancelled(task_id):
             # 취소 플래그 정리 — 안 지우면 같은 곡 재추가 시 영구 실패
@@ -634,6 +642,15 @@ def run_pipeline(url: str, output_dir: str, task_id: str):
 
         set_task(task_id, status="completed", stage="completed", progress=100)
         push_history(task_id, url, "completed", "completed", 100)
+        try:
+            import telemetry
+
+            telemetry.post_event("sep_done", {
+                "duration_sec": round(time.time() - _t0),
+                "model": os.environ.get("HOLY_DEMUCS_MODEL", "htdemucs_6s"),
+            })
+        except Exception:
+            pass
     except Exception as e:
         if str(e) == "cancelled" or "cancelled" in str(e).lower():
             set_task(task_id, status="cancelled", stage="cancelled", progress=0, error="cancelled")
@@ -646,6 +663,15 @@ def run_pipeline(url: str, output_dir: str, task_id: str):
                  error=str(e).splitlines()[0] if str(e) else "error")
         print(f"[pipeline] {task_id} error: {traceback.format_exc()}", flush=True)
         push_history(task_id, url, "error", "error", 0)
+        try:
+            import telemetry
+
+            telemetry.post_event("sep_error", {
+                "error": f"{type(e).__name__}: {str(e)[:100]}",
+                "elapsed_sec": round(time.time() - _t0),
+            })
+        except Exception:
+            pass
         raise
 
 
@@ -1955,6 +1981,49 @@ try:
     import updater as _updater
 except ImportError:  # 개발 환경에서 모듈 누락 시에도 서버 전체는 살아있어야 한다
     _updater = None
+
+
+# ---------- 텔레메트리(옵트인) + 진단 내보내기 ----------
+@app.get("/settings/telemetry")
+def settings_telemetry_get():
+    try:
+        import telemetry
+
+        return {"enabled": telemetry.telemetry_enabled(), "configured": bool(telemetry.telemetry_url())}
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+class TelemetryIn(BaseModel):
+    enabled: bool
+    url: str | None = None
+
+
+@app.post("/settings/telemetry")
+def settings_telemetry_set(payload: TelemetryIn):
+    try:
+        import telemetry
+
+        telemetry.set_telemetry(payload.enabled, payload.url)
+        return {"enabled": telemetry.telemetry_enabled(), "configured": bool(telemetry.telemetry_url())}
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.get("/settings/diagnostics")
+def settings_diagnostics():
+    try:
+        import telemetry
+        from fastapi import Response
+
+        text = telemetry.build_diagnostics_text()
+        return Response(
+            content=text,
+            media_type="text/plain; charset=utf-8",
+            headers={"Content-Disposition": "attachment; filename=pm-diagnostics.txt"},
+        )
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
 
 
 @app.get("/settings/data-dir")
