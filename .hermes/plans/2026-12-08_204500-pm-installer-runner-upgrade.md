@@ -122,6 +122,10 @@
 - 강점: 연습 태스크 특화 한 화면(BPM·Key·스텝 토글), 앱형 툴바, 한국어 네이티브, ♥ Support 버튼
 - 약점: ① 빈 상태가 텍스트 1줄 ② 로딩 표시 약함 ③ 툴바/스테이지 위계 동일 ④ 가이드 부재 ⑤ 액센트 컬러 다수
 
+## Backlog (보류된 아이디어)
+- **분리 엔진 교체 검토 (2026-12-10 보류)**: demucs는 유지보수 중단 상태. **참고 프로젝트 = ZFTurbo/Music-Source-Separation-Training (MSST, MIT, 활발)** — MVSEP의 엔진. mdx23c/htdemucs/bs_roformer/mel_band_roformer/segm_models 통합 트레이닝·추론, `pip install msst`, pretrained_models.md에 다중 스텝 모델 지속 추가(6스텝 HTDemucs4 = 우리가 쓰는 것과 동일 가중치 5c90dfd2, 메타 README도 piano 품질 부실 인정). 대체 후보 = BS-RoFormer viperx 1296(보컬 SDR 12.1dB, demucs 9.0 대비 압도)·Mel-Band RoFormer. 단 공개 체크포인트 대부분 2스텝(보컬/인스트루)이라 6스텝 악기 토글과 상충 + RoFormer는 CPU에서 더 무거움. **GPU 기기용 고품질 옵션 + 보컬 연습 특화 시 재검토**. 실청 비교 선행 조건.
+- **앱 네이티브 래핑 (보류)**: Chrome --app 모드로 만족 시 유지. 부족하면 Tauri 래핑 (시스템 WebView, 경량).
+
 ### 적용 완료 (커밋 54b2267)
 - 빈 상태 온보딩 카드: 🎤 제목 + 설명 + [Library 열기] + 💡 노래 추가 팁 — 프론트 out/ 빌드, 라이브 8011 즉시 반영 확인 (스크린샷 검증)
 

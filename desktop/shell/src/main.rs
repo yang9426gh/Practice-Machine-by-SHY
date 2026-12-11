@@ -9,6 +9,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::Duration;
+use tauri::Manager;
 
 const BACKEND_URL: &str = "http://127.0.0.1:8011";
 const HEALTH_PATH: &str = "/update/status"; // 가장 가벼운 엔드포인트
@@ -123,6 +124,10 @@ fn main() {
     if let Some(ch) = spawn_backend(&root, &py) {
         *handle.child.lock().unwrap() = Some(ch);
     }
+    // 윈도우 생성 전 백엔드 준비 대기 — 최초 화면이 바로 실제 UI가 되도록
+    if !wait_healthy(60) {
+        eprintln!("[shell] 백엔드가 60초 내 준비되지 않았지만 창을 엽니다 (감독관이 계속 재시도)");
+    }
 
     // 감독관 스레드: 서버가 죽으면 (유저 종료 요청이 없으면) 재기동
     {
@@ -151,29 +156,31 @@ fn main() {
     }
 
     tauri::Builder::default()
-        .setup(|app| {
-            let win = app
-                .get_webview_window("main")
-                .expect("main window");
-            // 백엔드 준비가 되면 오프라인 페이지 → 실제 UI 전환 (백그라운드 스레드)
-            thread::spawn(move || {
-                if wait_healthy(60) {
-                    let _ = win.eval(&format!(
-                        "window.location.replace('{BACKEND_URL}/')"
-                    ));
-                    eprintln!("[shell] 백엔드 준비 완료 — UI 전환");
-                } else {
-                    let _ = win.eval(
-                        "document.getElementById('title').textContent='백엔드 기동 실패'; document.getElementById('msg').innerHTML='로그: backend/run.log 를 확인해주세요.';",
+        .setup(move |app| {
+            // 백엔드 원격 URL을 로드하는 메인 윈도우 — on_navigation으로 127.0.0.1 허용
+            let url: tauri::Url = BACKEND_URL.parse().expect("backend url");
+            let win = tauri::WebviewWindowBuilder::new(app, "main", tauri::WebviewUrl::External(url))
+                .title("Practice Machine by SHY")
+                .inner_size(1280.0, 800.0)
+                .resizable(true)
+                .on_navigation(|nav_url| {
+                    eprintln!("[shell] nav: {}", nav_url);
+                    nav_url.host_str() == Some("127.0.0.1") || nav_url.host_str() == Some("localhost")
+                })
+                .on_page_load(|_webview, payload| {
+                    eprintln!(
+                        "[shell] page-load({:?}): {:?}",
+                        payload.event(),
+                        payload.url()
                     );
-                }
-            });
-            // 윈도우 종료 시 백엔드도 정상 종료 (유저 의도)
-            let handle = Arc::clone(&handle);
-            app.on_window_event(move |event| {
+                })
+                .build()?;
+            // 윈도우 종료 시 백엔드도 정상 종료 (유저 의도) — 윈도우 자체에 핸들러 부착
+            let h_exit = Arc::clone(&handle);
+            win.on_window_event(move |event| {
                 if let tauri::WindowEvent::Destroyed = event {
-                    handle.user_stop.store(true, Ordering::SeqCst);
-                    if let Some(mut ch) = handle.child.lock().unwrap().take() {
+                    h_exit.user_stop.store(true, Ordering::SeqCst);
+                    if let Some(mut ch) = h_exit.child.lock().unwrap().take() {
                         let _ = ch.kill();
                     }
                 }

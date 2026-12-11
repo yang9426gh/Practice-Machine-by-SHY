@@ -7,15 +7,7 @@
     "frontendDist": "../../frontend/out"
   },
   "app": {
-    "windows": [
-      {
-        "title": "Practice Machine by SHY",
-        "width": 1280,
-        "height": 800,
-        "resizable": true,
-        "url": "offline.html"
-      }
-    ],
+    "windows": [],
     "security": {
       "csp": null
     }
