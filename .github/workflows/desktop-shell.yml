@@ -1,0 +1,46 @@
+name: desktop-shell
+
+# Standalone Tauri 셸 빌드 — mac (release) / win (release + 수동)
+on:
+  workflow_dispatch:
+  release:
+    types: [published]
+
+jobs:
+  build-mac:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+      - name: Ensure frontendDist placeholder (셸은 원격 URL 로드 — 에셋 미사용)
+        run: mkdir -p frontend/out
+      - name: Build (release)
+        working-directory: desktop/shell
+        run: cargo build --release
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: pm-shell-macos
+          path: desktop/shell/target/release/practice-machine-shell
+
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+      - name: Ensure frontendDist placeholder
+        run: mkdir -p frontend/out
+        shell: bash
+      - name: Build (release)
+        working-directory: desktop/shell
+        run: cargo build --release
+      - name: Rename exe
+        shell: pwsh
+        run: Copy-Item desktop/shell/target/release/practice-machine-shell.exe desktop/shell/target/release/pm-shell.exe
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: pm-shell-windows
+          path: desktop/shell/target/release/pm-shell.exe
