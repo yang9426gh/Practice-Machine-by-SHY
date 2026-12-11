@@ -163,6 +163,11 @@ fn main() {
                 .title("Practice Machine by SHY")
                 .inner_size(1280.0, 800.0)
                 .resizable(true)
+                // Windows 11 26H2+ 신규 빌드의 WebView2 0x80070578 레이스 버그 우회:
+                // 윈도우는 숨김 없이 즉시 visible 상태로 생성해야 컨트롤러 생성이 성공함
+                // (Handy #2320 검증된 워크어라운드)
+                .visible(true)
+                .focused(true)
                 .on_navigation(|nav_url| {
                     eprintln!("[shell] nav: {}", nav_url);
                     nav_url.host_str() == Some("127.0.0.1") || nav_url.host_str() == Some("localhost")
