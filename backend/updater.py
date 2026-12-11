@@ -220,7 +220,19 @@ def apply_update() -> dict:
             dst = os.path.join(ROOT, d)
             if os.path.isdir(src):
                 if os.path.isdir(dst):
-                    shutil.rmtree(dst)
+                    # Windows는 끝에 점이 붙은 파일('._.' 등)을 삭제·조회할 수 없다
+                    # → 폴더를 통째로 이름 변경(트래시) 후 새로 copytree, 트래시는 베스트에포트 삭제
+                    trash = dst + "_trash_" + str(os.getpid())
+                    try:
+                        os.rename(dst, trash)
+                    except OSError:
+                        shutil.rmtree(dst, ignore_errors=True)
+                    shutil.rmtree(trash, ignore_errors=True)
+                    # 다음 업데이트를 위해 남은 과거 트래시도 베스트에포트 정리
+                    import glob as _glob
+
+                    for old in _glob.glob(dst + "_trash_*"):
+                        shutil.rmtree(old, ignore_errors=True)
                 os.makedirs(os.path.dirname(dst), exist_ok=True)
                 shutil.copytree(src, dst)
 
