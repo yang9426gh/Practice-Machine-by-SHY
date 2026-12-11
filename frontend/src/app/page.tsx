@@ -2581,7 +2581,18 @@ export default function KaraokePage() {
       >
         {videoUrl ? (
           <div className="absolute inset-0 bg-black">
-            <video ref={videoRef} src={videoUrl} className="absolute inset-0 w-full h-full object-contain bg-black" playsInline muted />
+            <video
+              ref={videoRef}
+              src={videoUrl}
+              className="absolute inset-0 w-full h-full object-contain bg-black"
+              playsInline
+              muted
+              onLoadedMetadata={() => {
+                // WebView2: 첫 메타데이터 후 리페인트 강제 — 리사이즈 전까지 영상이 안 그려지는 케이스 (실측)
+                setTimeout(() => window.dispatchEvent(new Event("resize")), 60);
+                setTimeout(() => window.dispatchEvent(new Event("resize")), 400);
+              }}
+            />
             {!fsMode ? (
               <div className="absolute top-3 left-3 max-w-[75%] rounded-xl border border-zinc-800 bg-black/60 backdrop-blur px-3 py-2 text-white text-sm sm:text-base font-semibold shadow">
                 {nowTitle || videoId}
