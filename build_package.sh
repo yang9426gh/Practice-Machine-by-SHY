@@ -72,6 +72,10 @@ rsync -a \
   --exclude '.DS_Store' --exclude 'assets' --exclude 'make_icon.py' --exclude 'build_package.sh' \
   "$ROOT/" "$APPDIR/"
 
+# 실행 비트 보장 — repo에서 비트가 빠져도 패키지에서는 항상 실행 가능해야 한다
+# (shy14mbp 설치 실패의 원인: install.sh·run.sh가 rw-r--r--로 배포됨)
+chmod +x "$APPDIR/"*.sh 2>/dev/null || true
+
 echo "🔧 .app 번들 생성..."
 make_app "Practice Machine by SHY" "launcher.sh" "start"
 make_app "Practice Machine by SHY 종료" "stop.sh" "stop"
