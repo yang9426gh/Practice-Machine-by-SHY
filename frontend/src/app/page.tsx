@@ -479,9 +479,22 @@ export default function KaraokePage() {
   }
 
   // 피치시프트 DSP (워크렛과 동일 알고리즘 — ScriptProcessor 폴백용)
+  function cubicInterp(buf: Float32Array, pos: number, mask: number): number {
+    const i0 = Math.floor(pos);
+    const f = pos - i0;
+    const xm1 = buf[(i0 - 1) & mask];
+    const x0 = buf[i0 & mask];
+    const x1 = buf[(i0 + 1) & mask];
+    const x2 = buf[(i0 + 2) & mask];
+    const a = -0.5 * xm1 + 1.5 * x0 - 1.5 * x1 + 0.5 * x2;
+    const b = xm1 - 2.5 * x0 + 2 * x1 - 0.5 * x2;
+    const c = -0.5 * xm1 + 0.5 * x1;
+    return ((a * f + b) * f + c) * f + x0;
+  }
+
   function processPitchBlock(inL: Float32Array, out0: Float32Array, out1: Float32Array, ratio: number) {
-    const W = 2048;
-    const B = 8192;
+    const W = 4096;
+    const B = 16384;
     const mask = B - 1;
     const half = W / 2;
     if (!pitchStateRef.current) pitchStateRef.current = { bufs: [], writeIdx: 0, phase: 0 };
@@ -503,14 +516,8 @@ export default function KaraokePage() {
         const d2 = (d1 + half) % W;
         const w1 = Math.sin((Math.PI * d1) / W);
         const w2 = Math.sin((Math.PI * d2) / W);
-        const p1 = wi - d1 - W + B;
-        const i1 = Math.floor(p1);
-        const f1 = p1 - i1;
-        const s1 = buf[i1 & mask] * (1 - f1) + buf[(i1 + 1) & mask] * f1;
-        const p2 = wi - d2 - W + B;
-        const i2 = Math.floor(p2);
-        const f2 = p2 - i2;
-        const s2 = buf[i2 & mask] * (1 - f2) + buf[(i2 + 1) & mask] * f2;
+        const s1 = cubicInterp(buf, wi - d1 - W + B, mask);
+        const s2 = cubicInterp(buf, wi - d2 - W + B, mask);
         const v = w1 * s1 + w2 * s2;
         out0[i] = v;
         out1[i] = v;
