@@ -315,6 +315,23 @@ function DataDirCard() {
       )}
 
       <div className="flex flex-col sm:flex-row gap-2">
+        <button
+          onClick={async () => {
+            setErrMsg('');
+            try {
+              const r = await fetch('/settings/pick-folder', { method: 'POST' });
+              const d = await r.json().catch(() => ({}));
+              if (d.path) setPath(d.path);
+            } catch (e) {
+              setErrMsg(e instanceof Error ? e.message : String(e));
+            }
+          }}
+          disabled={phase !== 'idle'}
+          className="px-3 py-2 rounded-lg border border-zinc-700 text-sm whitespace-nowrap disabled:opacity-40"
+          title="폴더 탐색기에서 클릭으로 선택"
+        >
+          📁 폴더 선택
+        </button>
         <input
           value={path}
           onChange={(e) => setPath(e.target.value)}

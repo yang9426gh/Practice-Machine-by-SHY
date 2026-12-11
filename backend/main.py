@@ -2013,6 +2013,43 @@ def update_status_ep():
         raise HTTPException(status_code=500, detail=str(e))
 
 
+# ---------- 저장 위치 폴더 선택기 (OS 네이티브 다이얼로그) ----------
+@app.post("/settings/pick-folder")
+async def settings_pick_folder():
+    """OS 기본 폴더 선택 창을 띄우고 절대 경로를 반환. 유저가 타이핑 없이 클릭만으로 지정."""
+
+    def _pick() -> str:
+        try:
+            if sys.platform == "darwin":
+                r = subprocess.run(
+                    ["osascript", "-e",
+                     'POSIX path of (choose folder with prompt "데이터 저장 폴더 선택")'],
+                    capture_output=True, timeout=600,
+                    text=True, encoding="utf-8", errors="replace",
+                )
+                return r.stdout.strip().rstrip("/") if r.returncode == 0 else ""
+            if sys.platform == "win32":
+                CREATE_NO_WINDOW = 0x08000000
+                ps = (
+                    "Add-Type -AssemblyName System.Windows.Forms | Out-Null; "
+                    "$f = New-Object System.Windows.Forms.FolderBrowserDialog; "
+                    "$f.Description = '데이터 저장 폴더 선택'; "
+                    "if ($f.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) { $f.SelectedPath }"
+                )
+                r = subprocess.run(
+                    ["powershell", "-STA", "-NoProfile", "-Command", ps],
+                    capture_output=True, timeout=600, creationflags=CREATE_NO_WINDOW,
+                    text=True, encoding="utf-8", errors="replace",
+                )
+                return r.stdout.strip()
+            return ""
+        except Exception:
+            return ""
+
+    path = await run_in_threadpool(_pick)
+    return {"path": path}
+
+
 @app.get("/settings/telemetry")
 def settings_telemetry_get():
     try:
