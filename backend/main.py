@@ -56,6 +56,12 @@ try:
     def _pm_warmup_on_startup() -> None:
         start_warmup(os.environ.get("HOLY_DEMUCS_MODEL", "htdemucs_6s"))
         try:
+            from updater import set_update_status
+
+            set_update_status("running", "서버 정상 기동")  # 업데이트/실패 상태 소멸
+        except Exception:
+            pass
+        try:
             import telemetry
 
             telemetry.post_event("start", delay=30)  # 기동 통계 (옵트인 시에만 전송)
@@ -1991,6 +1997,22 @@ except ImportError:  # 개발 환경에서 모듈 누락 시에도 서버 전체
 
 
 # ---------- 텔레메트리(옵트인) + 진단 내보내기 ----------
+@app.get("/update/status")
+def update_status_ep():
+    try:
+        from updater import set_update_status  # noqa: F401
+        import json as _json
+
+        p = os.path.join(os.path.dirname(os.path.abspath(__file__)), "update_status.json")
+        try:
+            with open(p, encoding="utf-8") as f:
+                return _json.load(f)
+        except Exception:
+            return {"status": "idle", "detail": "", "ts": 0}
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
 @app.get("/settings/telemetry")
 def settings_telemetry_get():
     try:

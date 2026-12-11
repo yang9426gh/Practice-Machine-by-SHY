@@ -1,5 +1,6 @@
 import "./globals.css";
 import type { Metadata } from "next";
+import ReconnectGuard from "../components/ReconnectGuard";
 
 export const metadata: Metadata = {
   title: "Practice Machine by SHY",
@@ -13,7 +14,10 @@ export default function RootLayout({
 }) {
   return (
     <html lang="en">
-      <body>{children}</body>
+      <body>
+        {children}
+        <ReconnectGuard />
+      </body>
     </html>
   );
 }

@@ -114,9 +114,23 @@ def _download_zip(manifest: dict, dest: str) -> None:
         f.write(data)
 
 
+def set_update_status(status: str, detail: str = "") -> None:
+    """update_status.json 기록 — 트레이/프론트가 업데이트 진행을 인지하는 신호."""
+    try:
+        import json as _json
+        import time as _time
+
+        base = os.path.dirname(os.path.abspath(__file__))
+        with open(os.path.join(base, "update_status.json"), "w", encoding="utf-8") as f:
+            _json.dump({"status": status, "detail": detail, "ts": _time.time()}, f)
+    except Exception:
+        pass
+
+
 def apply_update() -> dict:
     manifest = fetch_manifest()
     old_version = current_version()
+    set_update_status("updating", f"{old_version} → {manifest.get('version', '?')} 다운로드 중")
     tmp_zip = os.path.join(tempfile.gettempdir(), f"pm_update_{manifest.get('version', 'x')}.zip")
     stage = tempfile.mkdtemp(prefix="pm_update_stage_")
     try:
@@ -135,6 +149,7 @@ def apply_update() -> dict:
             raise RuntimeError(f"버전 불일치 (manifest {manifest.get('version')} / zip {stage_version})")
 
         # 통째 교체 디렉터리: wipe 후 복사 (스테일 청크 방지)
+        set_update_status("updating", "파일 교체 중")
         for d in WIPE_REPLACE_DIRS:
             src = os.path.join(stage, d)
             dst = os.path.join(ROOT, d)
@@ -185,7 +200,11 @@ def apply_update() -> dict:
         }
         with open(MARKER_PATH, "w", encoding="utf-8") as f:
             json.dump(marker, f, ensure_ascii=False, indent=1)
+        set_update_status("restarting", f"{old_version} → {marker['to']} 완료 — 재시작 중")
         return marker
+    except Exception as e:
+        set_update_status("failed", str(e)[:200])
+        raise
     finally:
         shutil.rmtree(stage, ignore_errors=True)
         try:

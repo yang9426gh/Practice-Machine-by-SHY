@@ -79,7 +79,22 @@ def start_server(icon=None, item=None):
     notify(icon, "서버 시작" if server_up() else "서버 시작 실패 — VIEW_LOG.bat 확인")
 
 
+def update_status():
+    """backend/update_status.json 읽기 (업데이트 진행 신호 — updater가 기록)."""
+    try:
+        import json as _json
+
+        with open(str(BACKEND / "update_status.json"), encoding="utf-8") as f:
+            return _json.load(f)
+    except Exception:
+        return {"status": "idle"}
+
+
+_user_stop = threading.Event()
+
+
 def stop_server(icon=None, item=None):
+    _user_stop.set()  # 유저 요청 종료 — 자동 재시작 억제
     pid_file = BACKEND / "run.pid"
     stopped = False
     if pid_file.exists():
@@ -139,6 +154,7 @@ def notify(icon, text):
 
 
 def status_watcher(icon):
+    down_ticks = 0      # 서버 다운 연속 카운트 (5초 단위)
     while True:
         _, port = read_settings()  # 루프마다 재호출 — 설정 포트 변경 반영
         up = server_up()
@@ -147,6 +163,19 @@ def status_watcher(icon):
             icon.title = f"{base} — {'실행 중' if up else '중지됨'} (http://127.0.0.1:{port})"
         except Exception:
             pass
+
+        # ---- 감독관: 유저 요청이 아닌 서버 사망 → 자동 재시작 ----
+        if not up:
+            down_ticks += 1
+            # 업데이트 진행 중이면 90초까지 관대하게 대기 (새 코드 교체·재시작 여유)
+            limit = 18 if update_status().get("status") == "updating" else 6
+            if down_ticks >= limit and not _user_stop.is_set():
+                notify(icon, "서버가 중단되어 자동 재시작합니다…")
+                start_server(icon)
+                down_ticks = 0
+        else:
+            down_ticks = 0
+            _user_stop.clear()
         time.sleep(5)
 
 
