@@ -85,6 +85,23 @@ fn spawn_backend(root: &std::path::Path, py: &std::path::Path) -> Option<Child> 
         .arg("--port")
         .arg("8011")
         .current_dir(&wd);
+    // 자식 stdout/stderr를 run.log/run.err로 캡처 — pythonw 즉사 원인 진단용 (실측)
+    let out = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(wd.join("run.log"))
+        .ok();
+    let err = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(wd.join("run.err"))
+        .ok();
+    if let Some(f) = out {
+        c.stdout(f);
+    }
+    if let Some(f) = err {
+        c.stderr(f);
+    }
     #[cfg(target_os = "windows")]
     {
         use std::os::windows::process::CommandExt;
