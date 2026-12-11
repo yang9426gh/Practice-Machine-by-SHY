@@ -65,9 +65,18 @@ echo "=== $(date '+%F %T') launcher start ==="
 TMP_TGZ="$(mktemp -t pmdownload).tar.gz"
 trap 'rm -f "$TMP_TGZ"' EXIT
 
+# 독립 앱 창 모드(Applio처럼) — Chrome --app, 없으면 기본 브라우저
+open_app() {
+  if [ -d "/Applications/Google Chrome.app" ]; then
+    open -a "Google Chrome" --args "--app=http://localhost:$PORT"
+  else
+    open "http://localhost:$PORT"
+  fi
+}
+
 # ---------- 1) 이미 실행 중이면 브라우저만 열고 끝 ----------
 if curl -s -o /dev/null --max-time 2 "http://127.0.0.1:$PORT/"; then
-  open "http://localhost:$PORT"
+  open_app
   exit 0
 fi
 
@@ -180,7 +189,7 @@ echo $! > "$ROOT/backend/run.pid"
 for i in $(seq 1 40); do
   if curl -s -o /dev/null --max-time 1 "http://127.0.0.1:$PORT/"; then
     say "준비 완료! 브라우저가 열립니다"
-    open "http://localhost:$PORT"
+    open_app
     exit 0
   fi
   sleep 0.5

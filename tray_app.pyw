@@ -109,7 +109,24 @@ def open_browser(icon=None, item=None):
 
 
 def webbrowser_open(url):
-    os.startfile(url)  # Windows default browser, no console
+    # 독립 앱 창 모드 (Applio처럼) — Chrome/Edge의 --app 실행, 없으면 기본 브라우저
+    cands = [
+        os.path.expandvars(r"%ProgramFiles%\Google\Chrome\Application\chrome.exe"),
+        os.path.expandvars(r"%ProgramFiles(x86)%\Google\Chrome\Application\chrome.exe"),
+        os.path.expandvars(r"%LocalAppData%\Google\Chrome\Application\chrome.exe"),
+        os.path.expandvars(r"%ProgramFiles(x86)%\Microsoft\Edge\Application\msedge.exe"),
+        os.path.expandvars(r"%ProgramFiles%\Microsoft\Edge\Application\msedge.exe"),
+    ]
+    for exe in cands:
+        if os.path.exists(exe):
+            try:
+                subprocess.Popen([exe, f"--app={url}"],
+                                 creationflags=CREATE_NO_WINDOW,
+                                 close_fds=True)
+                return
+            except Exception:
+                pass
+    os.startfile(url)  # fallback: Windows default browser
 
 
 def notify(icon, text):
