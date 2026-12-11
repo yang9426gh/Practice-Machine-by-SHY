@@ -349,6 +349,7 @@ export default function KaraokePage() {
   const [singLibOpen, setSingLibOpen] = useState(false);
   // ---- Sing Mode 실시간 키 (AudioWorklet 피치시프트 — 마스터 단) ----
   const [singKey, setSingKeyState] = useState(0);
+  const [keyKnown, setKeyKnown] = useState(false);
   const pitchNodeRef = useRef<AudioWorkletNode | null>(null);
   const workletLoadingRef = useRef(false);
   const singModeRef = useRef(false);
@@ -410,9 +411,11 @@ export default function KaraokePage() {
   useEffect(() => {
     singKeyRef.current = singKey;
     const node = pitchNodeRef.current;
+    const ratio = Math.pow(2, singKey / 12);
     if (node) {
       const p = node.parameters.get("ratio");
-      if (p) p.value = Math.pow(2, singKey / 12);
+      if (p) p.value = ratio;
+      (window as any).__pmDebug = { ...(window as any).__pmDebug, ratio, key: singKey };
     }
   }, [singKey, audioReady, singMode]);
 
@@ -430,8 +433,15 @@ export default function KaraokePage() {
         pitchNodeRef.current.disconnect();
       } catch {}
       pitchNodeRef.current.connect(ctx.destination);
+      (window as any).__pmDebug = { ...(window as any).__pmDebug, wired: "pitch", worklet: true };
     } else {
       m.connect(ctx.destination);
+      (window as any).__pmDebug = {
+        ...(window as any).__pmDebug,
+        wired: "direct",
+        worklet: !!pitchNodeRef.current,
+        singMode: singModeRef.current,
+      };
     }
   }
 
@@ -439,6 +449,25 @@ export default function KaraokePage() {
     wireMasterOutput();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [singMode, audioReady]);
+
+  // 피치 엔진 상태 배지 (진단용 — 1초마다 갱신)
+  useEffect(() => {
+    if (!singMode) return;
+    const t = setInterval(() => {
+      const el = document.getElementById("pm-pitch-badge");
+      if (!el) return;
+      const d = (window as any).__pmDebug || {};
+      el.textContent = d.workletError
+        ? `pitch engine: ERROR (${String(d.workletError).slice(0, 40)})`
+        : d.wired === "pitch"
+          ? `pitch engine: OK (ratio ${(d.ratio ?? 1).toFixed(3)})`
+          : d.worklet
+            ? `pitch engine: idle`
+            : `pitch engine: not loaded`;
+      el.style.color = d.wired === "pitch" ? "#4ade80" : "#f87171";
+    }, 1000);
+    return () => clearInterval(t);
+  }, [singMode]);
 
   // Sing Library 모달(iframe)에서 곡 선택 메시지 수신 → 페이지 이동 없이 곡 로드
   useEffect(() => {
@@ -1274,6 +1303,7 @@ export default function KaraokePage() {
           })
           .catch((e) => {
             workletLoadingRef.current = false;
+            (window as any).__pmDebug = { ...(window as any).__pmDebug, workletError: String(e) };
             console.warn("pitch worklet load failed", e);
           });
       }
@@ -2035,13 +2065,17 @@ export default function KaraokePage() {
     setBpmStartOffset(0);
     setKeyTonic("C");
     setKeyMode("major");
+    setKeyKnown(false);
     try {
       const rr = await fetch(`${BACKEND}/presets/${encodeURIComponent(id)}`);
       const jj = await rr.json();
       if (rr.ok && jj?.item) {
         if (jj.item.bpm != null) setBpm(String(jj.item.bpm));
-        if (jj.item.key_tonic) setKeyTonic(String(jj.item.key_tonic));
-        if (jj.item.key_mode) setKeyMode(String(jj.item.key_mode) === "minor" ? "minor" : "major");
+        if (jj.item.key_tonic) {
+          setKeyTonic(String(jj.item.key_tonic));
+          setKeyMode(String(jj.item.key_mode) === "minor" ? "minor" : "major");
+          setKeyKnown(true);
+        }
       }
     } catch {}
 
@@ -3736,7 +3770,7 @@ export default function KaraokePage() {
               <div className="text-lg font-bold leading-tight">
                 {singKey === 0 ? "원키" : singKey > 0 ? `+${singKey}` : String(singKey)}
               </div>
-              <div className="text-xs text-amber-300 font-semibold">{shiftTonic(keyTonic, singKey)}</div>
+              <div className="text-xs text-amber-300 font-semibold">{keyKnown ? shiftTonic(keyTonic, singKey) : ""}</div>
             </div>
             <button
               onClick={() => setSingKeySemi(singKey + 1)}
@@ -3805,11 +3839,12 @@ export default function KaraokePage() {
             Sing Mode 종료
           </button>
         </div>
-        {/* 곡 제목 (좌상단) */}
+        {/* 좌상단 곡 제목 하단 — 피치 엔진 상태 배지 (진단용) */}
         <div className="absolute top-6 left-8 max-w-[40%] pointer-events-none">
           <div className="text-2xl font-bold text-white drop-shadow-[0_2px_10px_rgba(0,0,0,0.9)] truncate">
             {nowTitle || videoId}
           </div>
+          <div id="pm-pitch-badge" className="mt-2 text-xs font-mono text-zinc-400 drop-shadow-[0_1px_4px_rgba(0,0,0,0.9)]" />
           {/* 브라우저 모드: 페이지 이동으로 전체화면이 풀렸을 때 원탭 복원 */}
           {!fsActive ? (
             <button
