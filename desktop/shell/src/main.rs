@@ -20,6 +20,21 @@ struct BackendHandle {
     restarting: AtomicBool,
 }
 
+fn log(msg: &str) {
+    // 콘솔 없이 더블클릭 실행되므로 파일 로그가 유일한 관측 수단
+    let root = app_root();
+    let p = root.join("shell_log.txt");
+    let stamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+    if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(p) {
+        use std::io::Write;
+        let _ = writeln!(f, "[{stamp}] {msg}");
+    }
+    eprintln!("[shell] {msg}");
+}
+
 fn app_root() -> std::path::PathBuf {
     // 실행 파일부터 상위로 올라가 backend/main.py 가 있는 루트를 탐지
     let exe = std::env::current_exe().expect("exe path");
@@ -60,6 +75,7 @@ fn backend_python(root: &std::path::Path) -> std::path::PathBuf {
 
 fn spawn_backend(root: &std::path::Path, py: &std::path::Path) -> Option<Child> {
     let wd = root.join("backend");
+    log(&format!("spawn_backend: py={} wd={}", py.display(), wd.display()));
     let mut c = Command::new(py);
     c.arg("-m")
         .arg("uvicorn")
@@ -84,8 +100,12 @@ fn spawn_backend(root: &std::path::Path, py: &std::path::Path) -> Option<Child> 
         }
     }
     match c.spawn() {
-        Ok(ch) => Some(ch),
+        Ok(ch) => {
+            log("spawn_backend: OK");
+            Some(ch)
+        }
         Err(e) => {
+            log(&format!("spawn_backend FAILED: {e}"));
             eprintln!("[shell] 백엔드 기동 실패: {e}");
             None
         }
@@ -157,8 +177,10 @@ fn main() {
 
     tauri::Builder::default()
         .setup(move |app| {
+            log("setup: 시작");
             // 백엔드 원격 URL을 로드하는 메인 윈도우 — on_navigation으로 127.0.0.1 허용
             let url: tauri::Url = BACKEND_URL.parse().expect("backend url");
+            log("setup: 윈도우 빌드 시작");
             let win = tauri::WebviewWindowBuilder::new(app, "main", tauri::WebviewUrl::External(url))
                 .title("Practice Machine by SHY")
                 .inner_size(1280.0, 800.0)
@@ -179,7 +201,17 @@ fn main() {
                         payload.url()
                     );
                 })
-                .build()?;
+                .build();
+            let win = match win {
+                Ok(w) => {
+                    log("setup: 윈도우 빌드 OK");
+                    w
+                }
+                Err(e) => {
+                    log(&format!("setup: 윈도우 빌드 실패: {e}"));
+                    return Ok(());
+                }
+            };
             // 윈도우 종료 시 백엔드도 정상 종료 (유저 의도) — 윈도우 자체에 핸들러 부착
             let h_exit = Arc::clone(&handle);
             win.on_window_event(move |event| {
