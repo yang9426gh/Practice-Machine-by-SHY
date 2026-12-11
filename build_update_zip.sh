@@ -28,7 +28,8 @@ echo "$VERSION" > "$STAGE/VERSION"
 OUT_ABS="$(pwd)/dist/update-v${VERSION}.zip"
 mkdir -p dist
 rm -f "$OUT_ABS"
-(cd "$STAGE" && zip -rq "$OUT_ABS" .)
+# macOS 정크(AppleDouble ._* · .DS_Store) 제외 — Windows에서 ._.* 파일 생성 실패로 업데이트 사망 (2026-12-10 실측)
+(cd "$STAGE" && zip -rq "$OUT_ABS" . -x "*._*" -x "*.DS_Store" -x "__MACOSX/*")
 SHA=$(shasum -a 256 "$OUT_ABS" | awk '{print $1}')
 
 cat > dist/update-manifest.json <<EOF

@@ -148,6 +148,15 @@ def apply_update() -> dict:
         if stage_version and stage_version != str(manifest.get("version", "")).strip():
             raise RuntimeError(f"버전 불일치 (manifest {manifest.get('version')} / zip {stage_version})")
 
+        # macOS 정크 제거 — copytree가 Windows에서 ._. 생성 실패하는 것 방지
+        for _dp, _dn, fns in os.walk(stage):
+            for fn in fns:
+                if fn.startswith("._") or fn == ".DS_Store":
+                    try:
+                        os.remove(os.path.join(_dp, fn))
+                    except OSError:
+                        pass
+
         # 통째 교체 디렉터리: wipe 후 복사 (스테일 청크 방지)
         set_update_status("updating", "파일 교체 중")
         for d in WIPE_REPLACE_DIRS:
@@ -159,10 +168,12 @@ def apply_update() -> dict:
                 os.makedirs(os.path.dirname(dst), exist_ok=True)
                 shutil.copytree(src, dst)
 
-        # 나머지: 개별 파일 오버레이 (보호경로 스킵)
+        # 나머지: 개별 파일 오버레이 (보호경로 스킵 + macOS 정크 스킵)
         copied = 0
         for dirpath, _dirnames, filenames in os.walk(stage):
             for fn in filenames:
+                if fn.startswith("._") or fn == ".DS_Store":
+                    continue  # AppleDouble 정크 — Windows에서 생성 불가 (실측 버그)
                 src = os.path.join(dirpath, fn)
                 rel = os.path.relpath(src, stage)
                 if rel.replace("\\", "/").split("/")[0] + "/" in {d + "/" for d in WIPE_REPLACE_DIRS}:
