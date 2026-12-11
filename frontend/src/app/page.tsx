@@ -344,6 +344,13 @@ export default function KaraokePage() {
   // ---- Sing Mode ----
   const [singMode, setSingModeState] = useState(false);
   const [singVocalIdxS, setSingVocalIdxState] = useState(0);
+  const [fsActive, setFsActive] = useState(false);
+  useEffect(() => {
+    const onFs = () => setFsActive(!!document.fullscreenElement);
+    document.addEventListener("fullscreenchange", onFs);
+    onFs();
+    return () => document.removeEventListener("fullscreenchange", onFs);
+  }, []);
   // ---- Lyrics 스트립 높이 (가사 3줄 분량으로 타이트 고정, px) ----
   const [lyricsBandH, setLyricsBandH] = useState(112);
 
@@ -370,6 +377,10 @@ export default function KaraokePage() {
       document.body.style.overflow = "";
       if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
     }
+    // 페이지 이동 시 잠금 해제 — 라이브러리 스크롤 누수 방지
+    return () => {
+      document.body.style.overflow = "";
+    };
   }, [singMode]);
 
   // Sing Mode에서 보컬 레벨 적용 — 곡 로드 시에도 같은 레벨 유지
@@ -1622,7 +1633,7 @@ export default function KaraokePage() {
       if (vocalsBusGainRef.current) vocalsBusGainRef.current.gain.value = Math.max(0, Math.min(1, vocalsVol / 100));
       return;
     }
-  }, [masterVolume, stemVolumes, stemOrder, mixMode, focusVol, otherInstVol, vocalsVol, instrumentsVol]);
+  }, [masterVolume, stemVolumes, stemOrder, mixMode, focusVol, otherInstVol, vocalsVol, instrumentsVol, audioReady, videoUrl]);
 
   // Keep video muted always
   useEffect(() => {
@@ -3684,6 +3695,15 @@ export default function KaraokePage() {
           <div className="text-2xl font-bold text-white drop-shadow-[0_2px_10px_rgba(0,0,0,0.9)] truncate">
             {nowTitle || videoId}
           </div>
+          {/* 브라우저 모드: 페이지 이동으로 전체화면이 풀렸을 때 원탭 복원 */}
+          {!fsActive ? (
+            <button
+              onClick={() => document.documentElement.requestFullscreen?.().catch(() => {})}
+              className="mt-3 px-4 py-2 rounded-xl border border-amber-600 bg-amber-950/60 backdrop-blur text-amber-200 text-sm font-semibold animate-pulse pointer-events-auto"
+            >
+              ⛶ 전체화면 복원
+            </button>
+          ) : null}
         </div>
       </div>
     ) : null}
