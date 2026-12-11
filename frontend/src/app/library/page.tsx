@@ -69,6 +69,10 @@ export default function LibraryPage() {
   const router = useRouter();
   const [presets, setPresets] = useState<Preset[]>([]);
   const [singMode, setSingModeState] = useState(false);
+  const [embedded, setEmbedded] = useState(false);
+  useEffect(() => {
+    setEmbedded(window.parent !== window); // Sing Mode 모달 iframe 안에서 실행 중
+  }, []);
   useEffect(() => {
     setSingModeState(isSingMode());
     const h = () => setSingModeState(isSingMode());
@@ -307,6 +311,11 @@ export default function LibraryPage() {
 
   const openPreset = (p: Preset) => {
     const url = p.source_url || `https://www.youtube.com/watch?v=${p.video_id}`;
+    // Sing Mode 모달(iframe) 안에서는 페이지 이동 대신 부모 창으로 곡 전달 — 전체화면 유지
+    if (typeof window !== "undefined" && window.parent !== window) {
+      window.parent.postMessage({ type: "pm-sing-load", videoId: p.video_id, url }, "*");
+      return;
+    }
     const bpm = p.bpm != null ? String(p.bpm) : "";
     const qp = new URLSearchParams();
     qp.set("url", url);
@@ -705,10 +714,12 @@ export default function LibraryPage() {
         <div className="max-w-6xl mx-auto px-4 py-4 grid grid-cols-[1fr_auto_1fr] items-center gap-2">
           {/* 좌측: Back + 타이틀 + Support (로고 바로 왼쪽에 붙음) */}
           <div className="flex items-center gap-3 min-w-0 flex-wrap">
+            {!embedded ? (
             <button onClick={() => router.push("/")} className="px-3 py-2 rounded-lg border border-zinc-700 text-sm">
               Back
             </button>
-            {singMode ? (
+            ) : null}
+            {singMode && !embedded ? (
               <button
                 onClick={() => {
                   setSingMode(false);
@@ -1016,6 +1027,7 @@ export default function LibraryPage() {
                 </div>
               ) : null}
 
+              {singMode ? null : (
               <div className="absolute top-2 right-2 flex gap-2">
                 <button
                   onClick={() => renamePreset(p)}
@@ -1030,6 +1042,7 @@ export default function LibraryPage() {
                   Delete
                 </button>
               </div>
+              )}
             </div>
           ))}
         </div>
@@ -1092,6 +1105,7 @@ export default function LibraryPage() {
                   </button>
                 </div>
               ) : null}
+              {singMode ? null : (
               <div className="absolute right-2 top-1/2 -translate-y-1/2 flex gap-2">
                 <button
                   onClick={() => renamePreset(p)}
@@ -1106,6 +1120,7 @@ export default function LibraryPage() {
                   Delete
                 </button>
               </div>
+              )}
             </div>
           ))}
         </div>

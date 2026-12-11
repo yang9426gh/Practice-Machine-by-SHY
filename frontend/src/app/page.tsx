@@ -345,6 +345,8 @@ export default function KaraokePage() {
   const [singMode, setSingModeState] = useState(false);
   const [singVocalIdxS, setSingVocalIdxState] = useState(0);
   const [fsActive, setFsActive] = useState(false);
+  // ---- Sing Library 모달 (같은 문서 안에서 열어 전체화면 유지) ----
+  const [singLibOpen, setSingLibOpen] = useState(false);
   useEffect(() => {
     const onFs = () => setFsActive(!!document.fullscreenElement);
     document.addEventListener("fullscreenchange", onFs);
@@ -387,6 +389,23 @@ export default function KaraokePage() {
   useEffect(() => {
     if (singMode) setVocalsVol(SING_VOCAL_STEPS[singVocalIdxS]);
   }, [singMode, singVocalIdxS, videoUrl]);
+
+  // Sing Library 모달(iframe)에서 곡 선택 메시지 수신 → 페이지 이동 없이 곡 로드
+  useEffect(() => {
+    const onMsg = async (e: MessageEvent) => {
+      const d = e.data as { type?: string; videoId?: string; url?: string } | null;
+      if (!d || d.type !== "pm-sing-load") return;
+      setSingLibOpen(false);
+      const url = d.url || `https://www.youtube.com/watch?v=${d.videoId}`;
+      try {
+        await unloadAudio();
+      } catch {}
+      await loadFromUrl(url);
+    };
+    window.addEventListener("message", onMsg);
+    return () => window.removeEventListener("message", onMsg);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   useEffect(() => {
     try {
@@ -3673,8 +3692,7 @@ export default function KaraokePage() {
           </button>
           <button
             onClick={async () => {
-              await unloadAudio();
-              router.push("/library");
+              setSingLibOpen(true);
             }}
             className="px-5 py-3 rounded-2xl border border-zinc-500 bg-black/60 backdrop-blur text-white text-base font-semibold active:scale-95 transition"
           >
@@ -3704,6 +3722,22 @@ export default function KaraokePage() {
               ⛶ 전체화면 복원
             </button>
           ) : null}
+        </div>
+      </div>
+    ) : null}
+    {singMode && singLibOpen ? (
+      <div className="fixed inset-0 z-[110] bg-black">
+        <div className="h-full flex flex-col">
+          <div className="p-3 border-b border-zinc-800 flex items-center gap-3 bg-zinc-950">
+            <button
+              onClick={() => setSingLibOpen(false)}
+              className="px-4 py-2.5 rounded-xl border border-zinc-600 bg-black/60 text-white text-sm font-semibold active:scale-95 transition"
+            >
+              ← Sing Mode로 돌아가기
+            </button>
+            <div className="text-zinc-300 text-sm font-semibold">라이브러리 — 카드를 누르면 바로 노래방으로 시작합니다</div>
+          </div>
+          <iframe src="/library" className="flex-1 w-full bg-black" title="Sing Library" />
         </div>
       </div>
     ) : null}
