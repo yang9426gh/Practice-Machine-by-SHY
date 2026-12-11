@@ -4,6 +4,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 import { BrandHeader, SupportButton } from "../../components/Brand";
+import { isSingMode, setSingMode } from "../../lib/singmode";
 import { LayoutGrid, List, Download, Upload, Check, Settings as SettingsIcon } from "lucide-react";
 
 const BACKEND = process.env.NEXT_PUBLIC_BACKEND_URL || (typeof window !== "undefined" ? window.location.origin : "http://localhost:8011");
@@ -67,6 +68,13 @@ type QueueItem = {
 export default function LibraryPage() {
   const router = useRouter();
   const [presets, setPresets] = useState<Preset[]>([]);
+  const [singMode, setSingModeState] = useState(false);
+  useEffect(() => {
+    setSingModeState(isSingMode());
+    const h = () => setSingModeState(isSingMode());
+    window.addEventListener("pm-sing-mode", h);
+    return () => window.removeEventListener("pm-sing-mode", h);
+  }, []);
   const [query, setQuery] = useState("");
 
   const [sort, setSort] = useState<"recent" | "bpm_asc" | "bpm_desc" | "key_asc" | "key_desc">("recent");
@@ -700,6 +708,18 @@ export default function LibraryPage() {
             <button onClick={() => router.push("/")} className="px-3 py-2 rounded-lg border border-zinc-700 text-sm">
               Back
             </button>
+            {singMode ? (
+              <button
+                onClick={() => {
+                  setSingMode(false);
+                  router.push("/");
+                }}
+                className="px-3 py-2 rounded-lg border border-amber-700 bg-amber-950/40 text-amber-200 text-sm font-semibold"
+                title="Sing Mode 종료 — 일반 화면으로 복귀"
+              >
+                일반 모드로
+              </button>
+            ) : null}
             <div className="text-sm text-zinc-200 font-semibold">Library</div>
             <button
               onClick={() => router.push("/settings")}
@@ -752,12 +772,14 @@ export default function LibraryPage() {
 
           <button
             onClick={exportMode ? cancelExportMode : enterExportMode}
+            hidden={singMode}
             className={`px-3 py-2 rounded-lg border text-sm whitespace-nowrap min-w-[102px] ${exportMode ? "border-blue-700 bg-blue-950/40 text-blue-200" : "border-zinc-700"}`}
           >
             {exportMode ? "Export 취소" : "Export Data"}
           </button>
           <button
             onClick={openImport}
+            hidden={singMode}
             className="px-3 py-2 rounded-lg border border-zinc-700 text-sm whitespace-nowrap"
           >
             Import Data
@@ -778,6 +800,7 @@ export default function LibraryPage() {
         {/* ---------- URL → 큐 추가 ---------- */}
         <div className="rounded-2xl border border-zinc-800 bg-zinc-950/70 p-4 mb-6">
           <div className="text-xs text-zinc-400 font-semibold mb-2">ADD NEW SONG</div>
+          {!singMode ? (
           <div className="flex items-center gap-2">
             <input
               className="flex-1 bg-zinc-900 border border-zinc-700 rounded-lg px-3 py-2.5 text-sm"
@@ -796,6 +819,7 @@ export default function LibraryPage() {
               {queueBusy ? "추가 중…" : "+ Queue"}
             </button>
           </div>
+          ) : null}
 
           {/* ---------- YouTube 검색 (yt-dlp — 확장/외부 브라우저 불필요) ---------- */}
           <div className="mt-3 pt-3 border-t border-zinc-800">
@@ -952,10 +976,9 @@ export default function LibraryPage() {
                 </div>
                 <div className="p-3 space-y-1">
                   <div className="text-sm text-zinc-100 line-clamp-2">{p.title || p.name || p.video_id}</div>
-                  <div className="text-[11px] text-zinc-500 line-clamp-1">{p.video_id}</div>
                   <div className="flex items-center gap-2 pt-1 flex-wrap">
-                    {p.bpm != null ? <div className="text-[11px] px-2 py-0.5 rounded-full border border-zinc-800 text-zinc-300">{p.bpm} BPM</div> : null}
-                    {p.key_tonic && p.key_mode ? (
+                    {!singMode && p.bpm != null ? <div className="text-[11px] px-2 py-0.5 rounded-full border border-zinc-800 text-zinc-300">{p.bpm} BPM</div> : null}
+                    {!singMode && p.key_tonic && p.key_mode ? (
                       <div className="text-[11px] px-2 py-0.5 rounded-full border border-zinc-800 text-zinc-300">
                         {p.key_tonic}{p.key_mode === "minor" ? "m" : "M"}
                       </div>

@@ -4,6 +4,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Play, Pause, ChevronUp, ChevronDown, Maximize, Minimize, Settings as SettingsIcon } from "lucide-react";
 import { BrandHeader, SupportButton } from "../components/Brand";
+import { isSingMode, setSingMode, singVocalIdx, setSingVocalIdx, SING_VOCAL_STEPS } from "../lib/singmode";
 import { busForStem, type BusName } from "../lib/mixRouting";
 import { loadSettings, MIX_MODE_VALUES } from "../lib/settings";
 import { prefFromChordText, spellPc, keyAccidentalPref } from "../lib/chordDetect";
@@ -340,8 +341,41 @@ export default function KaraokePage() {
   const [lyricsPasteText, setLyricsPasteText] = useState("");
   const [lyricsEditText, setLyricsEditText] = useState("");
   const [lyricsShow, setLyricsShow] = useState(true);          // 오버레이 on/off
+  // ---- Sing Mode ----
+  const [singMode, setSingModeState] = useState(false);
+  const [singVocalIdxS, setSingVocalIdxState] = useState(0);
   // ---- Lyrics 스트립 높이 (가사 3줄 분량으로 타이트 고정, px) ----
   const [lyricsBandH, setLyricsBandH] = useState(112);
+
+  // ---- Sing Mode 효과: 상태 동기화 · 전체화면 · 스크롤 잠금 · 보컬 레벨 적용 ----
+  useEffect(() => {
+    setSingModeState(isSingMode());
+    setSingVocalIdxState(singVocalIdx());
+    const onMode = () => setSingModeState(isSingMode());
+    const onVocal = () => setSingVocalIdxState(singVocalIdx());
+    window.addEventListener("pm-sing-mode", onMode);
+    window.addEventListener("pm-sing-vocal", onVocal);
+    return () => {
+      window.removeEventListener("pm-sing-mode", onMode);
+      window.removeEventListener("pm-sing-vocal", onVocal);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (singMode) {
+      document.body.style.overflow = "hidden";
+      document.documentElement.requestFullscreen?.().catch(() => {});
+      setLyricsShow(true);
+    } else {
+      document.body.style.overflow = "";
+      if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+    }
+  }, [singMode]);
+
+  // Sing Mode에서 보컬 레벨 적용 — 곡 로드 시에도 같은 레벨 유지
+  useEffect(() => {
+    if (singMode) setVocalsVol(SING_VOCAL_STEPS[singVocalIdxS]);
+  }, [singMode, singVocalIdxS, videoUrl]);
 
   useEffect(() => {
     try {
@@ -2413,7 +2447,8 @@ export default function KaraokePage() {
   }, []);
 
   return (
-    <main className="relative flex flex-col h-screen bg-black text-white overflow-hidden">
+    <>
+    <main className={`relative flex flex-col h-screen bg-black text-white overflow-hidden ${singMode ? "sing-hide" : ""}`}>
       <div className="p-4 border-b border-zinc-800 bg-zinc-950">
         <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2">
           {/* 좌측: 큐 인디케이터 + Library + Support (Support는 중앙 로고 바로 왼쪽에 붙음) */}
@@ -2450,6 +2485,16 @@ export default function KaraokePage() {
               className="px-3 py-2 rounded-lg border border-zinc-700 text-sm"
             >
               Library
+            </button>
+
+            <button
+              onClick={() => {
+                setSingMode(true);
+              }}
+              className="px-3 py-2 rounded-lg border border-amber-700 bg-amber-950/40 text-amber-200 text-sm font-semibold"
+              title="노래방 모드 — 전체화면, 심플 컨트롤"
+            >
+              🎤 Sing Mode
             </button>
 
             <button
@@ -2576,8 +2621,8 @@ export default function KaraokePage() {
       {/* Video / status area (높이: 위/아래 핸들 드래그로 조절 가능) */}
       <div
         ref={videoWrapRef}
-        className={`relative ${videoH == null ? "flex-1" : ""} ${fsMode ? "bg-black" : ""}`}
-        style={videoH != null ? { height: videoH, flex: "0 0 auto" } : undefined}
+        className={`relative ${videoH == null ? "flex-1" : ""} ${fsMode ? "bg-black" : ""} ${singMode ? "sing-keep !fixed inset-0 z-[90] bg-black rounded-none" : ""}`}
+        style={videoH != null && !singMode ? { height: videoH, flex: "0 0 auto" } : undefined}
       >
         {videoUrl ? (
           <div className="absolute inset-0 bg-black">
@@ -3511,5 +3556,81 @@ export default function KaraokePage() {
         </div>
       ) : null}
     </main>
+    {singMode ? (
+      <div className="fixed inset-0 z-[100] pointer-events-none">
+        {/* 오버레이 가사 — 좌하단 대형 텍스트 (이전/현재/다음) */}
+        <div className="absolute bottom-28 left-8 right-8 text-center pointer-events-none">
+          {lyrics && lyricsShow && lyricActiveIdx >= 0 ? (
+            <div className="space-y-2">
+              {lyricActiveIdx > 0 ? (
+                <div className="text-2xl text-zinc-500 truncate">{lyricLines[lyricActiveIdx - 1].text}</div>
+              ) : null}
+              <div className="text-5xl font-bold text-white break-keep drop-shadow-[0_2px_12px_rgba(0,0,0,0.9)]">
+                {lyricLines[lyricActiveIdx].text}
+              </div>
+              {lyricActiveIdx + 1 < lyricLines.length ? (
+                <div className="text-2xl text-zinc-300 truncate">{lyricLines[lyricActiveIdx + 1].text}</div>
+              ) : null}
+            </div>
+          ) : null}
+        </div>
+        {/* 우하단 보컬 컨트롤 — 터치 친화 대형 버튼 */}
+        <div className="absolute bottom-8 right-8 flex items-center gap-4 pointer-events-auto">
+          <button
+            onClick={() => { const n = singVocalIdxS - 1; setSingVocalIdx(n); }}
+            disabled={singVocalIdxS === 0}
+            className="w-24 h-24 rounded-2xl border border-zinc-600 bg-black/60 backdrop-blur text-white text-base font-semibold disabled:opacity-30 active:scale-95 transition"
+          >
+            Vocal−
+          </button>
+          <button
+            onClick={() => setSingVocalIdx(0)}
+            className="w-24 h-24 rounded-2xl border border-zinc-600 bg-black/60 backdrop-blur text-white text-base font-semibold active:scale-95 transition"
+          >
+            Vocal
+            <br />
+            Mute
+          </button>
+          <button
+            onClick={() => { const n = singVocalIdxS + 1; setSingVocalIdx(n); }}
+            disabled={singVocalIdxS === SING_VOCAL_STEPS.length - 1}
+            className="w-24 h-24 rounded-2xl border border-zinc-600 bg-black/60 backdrop-blur text-white text-base font-semibold disabled:opacity-30 active:scale-95 transition"
+          >
+            Vocal+
+          </button>
+          <div className="w-24 text-center text-lg font-semibold text-amber-300">
+            {singVocalIdxS === 0 ? "MUTE" : `${SING_VOCAL_STEPS[singVocalIdxS]}%`}
+          </div>
+        </div>
+        {/* 우상단: 라이브러리 + Sing Mode 종료 */}
+        <div className="absolute top-6 right-8 flex items-center gap-3 pointer-events-auto">
+          <button
+            onClick={async () => {
+              await unloadAudio();
+              router.push("/library");
+            }}
+            className="px-5 py-3 rounded-2xl border border-zinc-500 bg-black/60 backdrop-blur text-white text-base font-semibold active:scale-95 transition"
+          >
+            📚 Library
+          </button>
+          <button
+            onClick={() => {
+              if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+              setSingMode(false);
+            }}
+            className="px-5 py-3 rounded-2xl border border-zinc-500 bg-black/60 backdrop-blur text-zinc-200 text-base active:scale-95 transition"
+          >
+            Sing Mode 종료
+          </button>
+        </div>
+        {/* 곡 제목 (좌상단) */}
+        <div className="absolute top-6 left-8 max-w-[40%] pointer-events-none">
+          <div className="text-2xl font-bold text-white drop-shadow-[0_2px_10px_rgba(0,0,0,0.9)] truncate">
+            {nowTitle || videoId}
+          </div>
+        </div>
+      </div>
+    ) : null}
+    </>
   );
 }

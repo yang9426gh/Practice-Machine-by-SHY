@@ -1,0 +1,44 @@
+"use client";
+
+// Sing Mode 전역 상태 — localStorage 기반 (페이지 이동 간 유지)
+export const SING_MODE_KEY = "pm_sing_mode";
+export const SING_VOCAL_KEY = "pm_sing_vocal";
+export const SING_VOCAL_STEPS = [0, 15, 30, 50, 100]; // 인덱스 0=음소거 … 4=100%
+
+export function isSingMode(): boolean {
+  try {
+    return localStorage.getItem(SING_MODE_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+export function setSingMode(v: boolean): void {
+  try {
+    localStorage.setItem(SING_MODE_KEY, v ? "1" : "0");
+  } catch {}
+  window.dispatchEvent(new Event("pm-sing-mode"));
+}
+
+export function singVocalIdx(): number {
+  try {
+    const v = Number(localStorage.getItem(SING_VOCAL_KEY) ?? "0");
+    const i = SING_VOCAL_STEPS.indexOf(v);
+    return i >= 0 ? i : 0;
+  } catch {
+    return 0;
+  }
+}
+
+export function setSingVocalIdx(i: number): void {
+  const clamped = Math.max(0, Math.min(SING_VOCAL_STEPS.length - 1, i));
+  try {
+    localStorage.setItem(SING_VOCAL_KEY, String(SING_VOCAL_STEPS[clamped]));
+  } catch {}
+  window.dispatchEvent(new Event("pm-sing-vocal"));
+}
+
+export function singVocalLabel(idx: number): string {
+  const v = SING_VOCAL_STEPS[idx];
+  return v === 0 ? "음소거" : `${v}%`;
+}
