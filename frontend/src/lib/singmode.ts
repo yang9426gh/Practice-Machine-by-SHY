@@ -62,3 +62,25 @@ export function singVocalLabel(idx: number): string {
   const v = SING_VOCAL_STEPS[idx];
   return v === 0 ? "음소거" : `${v}%`;
 }
+
+// ---- Sing Mode 키(Transpose, 세미톤) — ±6 범위, 곡 간 유지 ----
+export const SING_KEY_KEY = "pm_sing_key";
+export const SING_KEY_LIMIT = 6;
+
+export function singKeySemi(): number {
+  try {
+    const n = Number(localStorage.getItem(SING_KEY_KEY) ?? "0");
+    if (!Number.isFinite(n)) return 0;
+    return Math.max(-SING_KEY_LIMIT, Math.min(SING_KEY_LIMIT, Math.round(n)));
+  } catch {
+    return 0;
+  }
+}
+
+export function setSingKeySemi(n: number): void {
+  const clamped = Math.max(-SING_KEY_LIMIT, Math.min(SING_KEY_LIMIT, Math.round(n)));
+  try {
+    localStorage.setItem(SING_KEY_KEY, String(clamped));
+  } catch {}
+  window.dispatchEvent(new Event("pm-sing-key"));
+}

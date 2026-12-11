@@ -4,7 +4,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Play, Pause, ChevronUp, ChevronDown, Maximize, Minimize, Settings as SettingsIcon } from "lucide-react";
 import { BrandHeader, SupportButton } from "../components/Brand";
-import { isSingMode, setSingMode, singVocalIdx, setSingVocalIdx, syncSingMode, SING_VOCAL_STEPS } from "../lib/singmode";
+import { isSingMode, setSingMode, singVocalIdx, setSingVocalIdx, syncSingMode, singKeySemi, setSingKeySemi, SING_VOCAL_STEPS } from "../lib/singmode";
 import { busForStem, type BusName } from "../lib/mixRouting";
 import { loadSettings, MIX_MODE_VALUES } from "../lib/settings";
 import { prefFromChordText, spellPc, keyAccidentalPref } from "../lib/chordDetect";
@@ -347,6 +347,15 @@ export default function KaraokePage() {
   const [fsActive, setFsActive] = useState(false);
   // ---- Sing Library 모달 (같은 문서 안에서 열어 전체화면 유지) ----
   const [singLibOpen, setSingLibOpen] = useState(false);
+  // ---- Sing Mode 실시간 키 (AudioWorklet 피치시프트 — 마스터 단) ----
+  const [singKey, setSingKeyState] = useState(0);
+  const pitchNodeRef = useRef<AudioWorkletNode | null>(null);
+  const workletLoadingRef = useRef(false);
+  const singModeRef = useRef(false);
+  const singKeyRef = useRef(0);
+  useEffect(() => {
+    singModeRef.current = singMode;
+  }, [singMode]);
   useEffect(() => {
     const onFs = () => setFsActive(!!document.fullscreenElement);
     document.addEventListener("fullscreenchange", onFs);
@@ -389,6 +398,47 @@ export default function KaraokePage() {
   useEffect(() => {
     if (singMode) setVocalsVol(SING_VOCAL_STEPS[singVocalIdxS]);
   }, [singMode, singVocalIdxS, videoUrl]);
+
+  // ---- Sing 키: 상태 동기화 + 워크렛 ratio 적용 + 마스터 배선 ----
+  useEffect(() => {
+    setSingKeyState(singKeySemi());
+    const h = () => setSingKeyState(singKeySemi());
+    window.addEventListener("pm-sing-key", h);
+    return () => window.removeEventListener("pm-sing-key", h);
+  }, []);
+
+  useEffect(() => {
+    singKeyRef.current = singKey;
+    const node = pitchNodeRef.current;
+    if (node) {
+      const p = node.parameters.get("ratio");
+      if (p) p.value = Math.pow(2, singKey / 12);
+    }
+  }, [singKey, audioReady, singMode]);
+
+  function wireMasterOutput() {
+    const ctx = audioCtxRef.current;
+    const m = masterGainRef.current;
+    if (!ctx || !m) return;
+    try {
+      m.disconnect();
+    } catch {}
+    if (singModeRef.current && pitchNodeRef.current) {
+      // Sing Mode: 마스터 단에 피치시프트 워크렛 직렬 장착
+      m.connect(pitchNodeRef.current);
+      try {
+        pitchNodeRef.current.disconnect();
+      } catch {}
+      pitchNodeRef.current.connect(ctx.destination);
+    } else {
+      m.connect(ctx.destination);
+    }
+  }
+
+  useEffect(() => {
+    wireMasterOutput();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [singMode, audioReady]);
 
   // Sing Library 모달(iframe)에서 곡 선택 메시지 수신 → 페이지 이동 없이 곡 로드
   useEffect(() => {
@@ -1202,7 +1252,31 @@ export default function KaraokePage() {
 
     if (!masterGainRef.current) {
       masterGainRef.current = ctx.createGain();
-      masterGainRef.current.connect(ctx.destination);
+      // 출력 배선은 wireMasterOutput로 — Sing Mode에선 피치시프트 워크렛 경유
+      wireMasterOutput();
+
+      // 워크렛(내장 피치시프트 플러그인) 1회 로드 — Sing Mode에서만 체인에 장착됨
+      if (!workletLoadingRef.current && typeof ctx.audioWorklet !== "undefined") {
+        workletLoadingRef.current = true;
+        ctx.audioWorklet
+          .addModule("/pitch-worklet.js")
+          .then(() => {
+            if (audioCtxRef.current && !pitchNodeRef.current) {
+              pitchNodeRef.current = new AudioWorkletNode(audioCtxRef.current, "pm-pitch-shift", {
+                numberOfInputs: 1,
+                numberOfOutputs: 1,
+                outputChannelCount: [2],
+              });
+              const p = pitchNodeRef.current.parameters.get("ratio");
+              if (p) p.value = Math.pow(2, singKeyRef.current / 12);
+              wireMasterOutput();
+            }
+          })
+          .catch((e) => {
+            workletLoadingRef.current = false;
+            console.warn("pitch worklet load failed", e);
+          });
+      }
     }
 
     // Master-mode buses
@@ -3647,8 +3721,31 @@ export default function KaraokePage() {
             5s ⟫
           </button>
         </div>
-        {/* 우하단 보컬 컨트롤 — 터치 친화 대형 버튼 */}
+        {/* 우하단 보컬+키 컨트롤 — 터치 친화 대형 버튼 */}
         <div className="absolute bottom-8 right-8 flex items-center gap-4 pointer-events-auto">
+          <div className="flex items-center gap-2 mr-4">
+            <button
+              onClick={() => setSingKeySemi(singKey - 1)}
+              disabled={singKey <= -6}
+              className="w-20 h-24 rounded-2xl border border-zinc-600 bg-black/60 backdrop-blur text-white text-base font-semibold disabled:opacity-30 active:scale-95 transition"
+            >
+              Key−
+            </button>
+            <div className="w-24 h-24 rounded-2xl border border-zinc-700 bg-black/60 backdrop-blur text-white text-center flex flex-col justify-center">
+              <div className="text-[11px] text-zinc-400">Key</div>
+              <div className="text-lg font-bold leading-tight">
+                {singKey === 0 ? "원키" : singKey > 0 ? `+${singKey}` : String(singKey)}
+              </div>
+              <div className="text-xs text-amber-300 font-semibold">{shiftTonic(keyTonic, singKey)}</div>
+            </div>
+            <button
+              onClick={() => setSingKeySemi(singKey + 1)}
+              disabled={singKey >= 6}
+              className="w-20 h-24 rounded-2xl border border-zinc-600 bg-black/60 backdrop-blur text-white text-base font-semibold disabled:opacity-30 active:scale-95 transition"
+            >
+              Key+
+            </button>
+          </div>
           <button
             onClick={() => { const n = singVocalIdxS - 1; setSingVocalIdx(n); }}
             disabled={singVocalIdxS === 0}
