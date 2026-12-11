@@ -364,7 +364,6 @@ export default function KaraokePage() {
   useEffect(() => {
     if (singMode) {
       document.body.style.overflow = "hidden";
-      document.documentElement.requestFullscreen?.().catch(() => {});
       setLyricsShow(true);
     } else {
       document.body.style.overflow = "";
@@ -2705,7 +2704,7 @@ export default function KaraokePage() {
           <div className="absolute inset-x-0 top-0 z-20 pointer-events-none">
             <div className="h-[33vh] flex flex-col items-center justify-center gap-2 bg-gradient-to-b from-black/70 via-black/40 to-transparent px-8 pt-4">
               {/* 코드 (위) — 현재줄 + 다음줄 미리보기 (일반 스트립과 동일 구조) */}
-              {chords && chordsShow && chordActiveIdx >= 0 ? (
+              {chords && chordsShow && chordActiveIdx >= 0 && !singMode ? (
                 <div className="text-center space-y-1">
                   {chordActiveIdx > 0 ? (
                     <div className="text-[20px] lg:text-[22px] text-zinc-500 truncate">
@@ -2740,7 +2739,7 @@ export default function KaraokePage() {
                 </div>
               ) : null}
               {/* 가사 (아래) — 이전/현재/다음 3줄 (일반 스트립과 동일 구조) */}
-              {lyrics && lyricsShow && lyricActiveIdx >= 0 ? (
+              {lyrics && lyricsShow && lyricActiveIdx >= 0 && !singMode ? (
                 <div className="text-center space-y-1">
                   {lyricActiveIdx > 0 ? (
                     <div className="text-[20px] lg:text-[22px] text-zinc-500 truncate">
@@ -3558,8 +3557,8 @@ export default function KaraokePage() {
     </main>
     {singMode ? (
       <div className="fixed inset-0 z-[100] pointer-events-none">
-        {/* 오버레이 가사 — 좌하단 대형 텍스트 (이전/현재/다음) */}
-        <div className="absolute bottom-28 left-8 right-8 text-center pointer-events-none">
+        {/* 오버레이 가사 — 상단 대형 텍스트 (유튜브 자막과 겹치지 않게 위에만 표시) */}
+        <div className="absolute top-24 left-8 right-8 text-center pointer-events-none">
           {lyrics && lyricsShow && lyricActiveIdx >= 0 ? (
             <div className="space-y-2">
               {lyricActiveIdx > 0 ? (
@@ -3573,6 +3572,31 @@ export default function KaraokePage() {
               ) : null}
             </div>
           ) : null}
+        </div>
+        {/* 좌하단 재생 컨트롤 — 재생/일시정지 + ±5s */}
+        <div className="absolute bottom-8 left-8 flex items-center gap-3 pointer-events-auto">
+          <button
+            onClick={togglePlay}
+            disabled={!canPlay}
+            className="w-24 h-24 rounded-2xl border border-zinc-600 bg-black/60 backdrop-blur text-white flex items-center justify-center disabled:opacity-30 active:scale-95 transition"
+            aria-label={isPlaying ? "일시정지" : "재생"}
+          >
+            {isPlaying ? <Pause size={36} /> : <Play size={36} />}
+          </button>
+          <button
+            onClick={() => jumpSeconds(-5)}
+            disabled={!audioReady}
+            className="w-24 h-24 rounded-2xl border border-zinc-600 bg-black/60 backdrop-blur text-white text-xl font-bold flex items-center justify-center disabled:opacity-30 active:scale-95 transition"
+          >
+            ⟪ 5s
+          </button>
+          <button
+            onClick={() => jumpSeconds(5)}
+            disabled={!audioReady}
+            className="w-24 h-24 rounded-2xl border border-zinc-600 bg-black/60 backdrop-blur text-white text-xl font-bold flex items-center justify-center disabled:opacity-30 active:scale-95 transition"
+          >
+            5s ⟫
+          </button>
         </div>
         {/* 우하단 보컬 컨트롤 — 터치 친화 대형 버튼 */}
         <div className="absolute bottom-8 right-8 flex items-center gap-4 pointer-events-auto">
@@ -3602,8 +3626,21 @@ export default function KaraokePage() {
             {singVocalIdxS === 0 ? "MUTE" : `${SING_VOCAL_STEPS[singVocalIdxS]}%`}
           </div>
         </div>
-        {/* 우상단: 라이브러리 + Sing Mode 종료 */}
+        {/* 우상단: 전체화면 + 라이브러리 + Sing Mode 종료 */}
         <div className="absolute top-6 right-8 flex items-center gap-3 pointer-events-auto">
+          <button
+            onClick={() => {
+              if (document.fullscreenElement) {
+                document.exitFullscreen().catch(() => {});
+              } else {
+                document.documentElement.requestFullscreen?.().catch(() => {});
+              }
+            }}
+            className="px-5 py-3 rounded-2xl border border-zinc-500 bg-black/60 backdrop-blur text-zinc-200 text-base active:scale-95 transition"
+            title="전체화면 켜기/끄기"
+          >
+            ⛶
+          </button>
           <button
             onClick={async () => {
               await unloadAudio();
