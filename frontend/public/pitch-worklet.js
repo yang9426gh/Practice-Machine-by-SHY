@@ -18,8 +18,8 @@ class PMPitchShift extends AudioWorkletProcessor {
 
   constructor() {
     super();
-    this.W = 4096;                    // 크로스페이드 윈도우 (samples) — 클수록 워블 감소
-    this.B = 16384;                   // 링 버퍼 (2^14 > 2W + 블록)
+    this.W = 2048;                    // 크로스페이드 윈도우 (samples) — 클수록 워블 감소
+    this.B = 8192;                   // 링 버퍼 (2^14 > 2W + 블록)
     this.mask = this.B - 1;
     this.bufs = [];                   // 채널별 링 버퍼
     this.writeIdx = 0;                // 0..B-1 순환

@@ -493,8 +493,8 @@ export default function KaraokePage() {
   }
 
   function processPitchBlock(inL: Float32Array, out0: Float32Array, out1: Float32Array, ratio: number) {
-    const W = 4096;
-    const B = 16384;
+    const W = 2048;
+    const B = 8192;
     const mask = B - 1;
     const half = W / 2;
     if (!pitchStateRef.current) pitchStateRef.current = { bufs: [], writeIdx: 0, phase: 0 };
