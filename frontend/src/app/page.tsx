@@ -408,11 +408,11 @@ export default function KaraokePage() {
     setStemVolumes((v) => ({ ...v, vocals: lvl }));
   }, [singMode, singVocalIdxS, videoUrl]);
 
-  // 키(Transpose)는 곡을 불러올 때마다 original key로 초기화
+  // 키(Transpose)는 곡을 불러올 때마다 original key로 초기화 — videoId 기준 (영상 유무 무관)
   useEffect(() => {
-    if (singMode && videoUrl && singKeySemi() !== 0) setSingKeySemi(0);
+    if (singMode && videoId && singKeySemi() !== 0) setSingKeySemi(0);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [videoUrl, singMode]);
+  }, [videoId, singMode]);
 
   // ---- Sing 키: 상태 동기화 + 워크렛 ratio 적용 + 마스터 배선 ----
   // Sing Mode 진입 시 믹스 모드를 강제로 'vocal'(보컬 모드)로 전환하고,
