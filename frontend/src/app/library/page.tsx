@@ -4,7 +4,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 import { BrandHeader, SupportButton } from "../../components/Brand";
-import { LayoutGrid, List, Download, Upload, Check } from "lucide-react";
+import { LayoutGrid, List, Download, Upload, Check, Settings as SettingsIcon } from "lucide-react";
 
 const BACKEND = process.env.NEXT_PUBLIC_BACKEND_URL || (typeof window !== "undefined" ? window.location.origin : "http://localhost:8011");
 
@@ -701,6 +701,14 @@ export default function LibraryPage() {
               Back
             </button>
             <div className="text-sm text-zinc-200 font-semibold">Library</div>
+            <button
+              onClick={() => router.push("/settings")}
+              className="px-2.5 py-2 rounded-lg border border-zinc-700 text-sm flex items-center gap-1.5"
+              title="설정 — 업데이트 · GPU 가속 · 저장 위치 · 텔레메트리"
+            >
+              <SettingsIcon className="w-4 h-4" />
+              <span className="hidden sm:inline">설정</span>
+            </button>
             <div className="ml-auto">
               <SupportButton />
             </div>

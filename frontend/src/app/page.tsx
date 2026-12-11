@@ -2,7 +2,7 @@
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Play, Pause, ChevronUp, ChevronDown, Maximize, Minimize } from "lucide-react";
+import { Play, Pause, ChevronUp, ChevronDown, Maximize, Minimize, Settings as SettingsIcon } from "lucide-react";
 import { BrandHeader, SupportButton } from "../components/Brand";
 import { busForStem, type BusName } from "../lib/mixRouting";
 import { loadSettings, MIX_MODE_VALUES } from "../lib/settings";
@@ -2450,6 +2450,15 @@ export default function KaraokePage() {
               className="px-3 py-2 rounded-lg border border-zinc-700 text-sm"
             >
               Library
+            </button>
+
+            <button
+              onClick={() => router.push("/settings")}
+              className="px-2.5 py-2 rounded-lg border border-zinc-700 text-sm flex items-center gap-1.5"
+              title="설정 — 업데이트 · GPU 가속 · 저장 위치 · 텔레메트리"
+            >
+              <SettingsIcon className="w-4 h-4" />
+              <span className="hidden sm:inline">설정</span>
             </button>
 
             <div className="ml-auto">
