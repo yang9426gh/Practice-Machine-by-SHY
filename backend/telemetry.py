@@ -59,7 +59,7 @@ def telemetry_enabled() -> bool:
 def set_telemetry(enabled: bool, url: str | None = None) -> None:
     cur = _read_settings_env()
     cur[_ENV_ON] = "1" if enabled else "0"
-    if url is not None:
+    if url is not None and url.strip():
         cur[_ENV_URL] = url.strip()
     lines = [f"{k}={v}" for k, v in cur.items()]
     tmp = _SETTINGS_FILE + ".tmp"
@@ -67,7 +67,7 @@ def set_telemetry(enabled: bool, url: str | None = None) -> None:
         f.write("\n".join(lines) + "\n")
     os.replace(tmp, _SETTINGS_FILE)
     os.environ[_ENV_ON] = cur[_ENV_ON]
-    os.environ[_ENV_URL] = cur[_ENV_URL]
+    os.environ[_ENV_URL] = cur.get(_ENV_URL, "")
 
 
 def _app_version() -> str:
