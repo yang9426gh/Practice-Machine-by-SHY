@@ -19,6 +19,18 @@ _ENV_URL = "HOLY_TELEMETRY_URL"
 _ENV_ON = "HOLY_TELEMETRY"
 _SETTINGS_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "settings.env")
 
+# Google Forms entry 매핑 (폼: "PM Telemetry", 2026-12-10 확정)
+FORM_RESPONSE_URL = "https://docs.google.com/forms/d/e/1FAIpQLSeGMm9XD7GvcxphvBUkXAQS7axDGp54lwHmxRYHJACJ1TfRTA/formResponse"
+ENTRY_MAP = {
+    "event": "entry.1445419236",
+    "version": "entry.850425378",
+    "os": "entry.1873403112",
+    "arch": "entry.1467214307",
+    "device": "entry.850256250",
+    "duration_sec": "entry.982464757",
+    "error": "entry.1794636212",
+}
+
 
 def _read_settings_env() -> dict:
     out = {}
@@ -41,7 +53,7 @@ def telemetry_url() -> str:
 
 def telemetry_enabled() -> bool:
     val = (os.environ.get(_ENV_ON) or _read_settings_env().get(_ENV_ON, "")).strip().lower()
-    return val == "1" and bool(telemetry_url())
+    return val == "1"  # URL은 코드 기본값(FORM_RESPONSE_URL)이 있으므로 플래그만 보면 됨
 
 
 def set_telemetry(enabled: bool, url: str | None = None) -> None:
@@ -95,9 +107,11 @@ def post_event(event: str, fields: dict | None = None, delay: float = 0.0) -> No
                 "device": _gpu_label(),
             }
             payload.update(fields or {})
-            url = telemetry_url()
-            data = urllib.parse.urlencode({("entry." + str(k) if isinstance(k, int) else k): v for k, v in payload.items()}).encode()
-            # Forms는 entry.<id> 키를 요구 — 호출부가 이미 entry.<id> dict를 넘긴다 가정
+            # 필드명 → Google Forms entry 키 변환
+            data = urllib.parse.urlencode(
+                {ENTRY_MAP.get(k, k): ("" if v is None else str(v)) for k, v in payload.items() if k in ENTRY_MAP}
+            ).encode()
+            url = telemetry_url() or FORM_RESPONSE_URL
             req = urllib.request.Request(url, data=data, method="POST")
             urllib.request.urlopen(req, timeout=10)
         except Exception:
