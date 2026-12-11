@@ -478,14 +478,16 @@ export default function KaraokePage() {
     }
   }
 
-  // 피치시프트 DSP (워크렛과 동일 알고리즘 — ScriptProcessor 폴백용)
-  function cubicInterp(buf: Float32Array, pos: number, mask: number): number {
-    const i0 = Math.floor(pos);
-    const f = pos - i0;
-    const xm1 = buf[(i0 - 1) & mask];
-    const x0 = buf[i0 & mask];
-    const x1 = buf[(i0 + 1) & mask];
-    const x2 = buf[(i0 + 2) & mask];
+  // 피치시프트 DSP (WSOLA — ScriptProcessor 폴백용, pitch-wsola.js와 동일 알고리즘)
+  function cubicInterp(buf: Float32Array, vPos: number, B: number): number {
+    const fp = vPos - 1;
+    const i0 = Math.floor(fp);
+    const f = fp - i0;
+    const ii = ((i0 % B) + B) % B;
+    const xm1 = buf[(ii + B - 1) % B];
+    const x0 = buf[ii];
+    const x1 = buf[(ii + 1) % B];
+    const x2 = buf[(ii + 2) % B];
     const a = -0.5 * xm1 + 1.5 * x0 - 1.5 * x1 + 0.5 * x2;
     const b = xm1 - 2.5 * x0 + 2 * x1 - 0.5 * x2;
     const c = -0.5 * xm1 + 0.5 * x1;
@@ -493,36 +495,66 @@ export default function KaraokePage() {
   }
 
   function processPitchBlock(inL: Float32Array, out0: Float32Array, out1: Float32Array, ratio: number) {
-    const W = 2048;
-    const B = 8192;
-    const mask = B - 1;
-    const half = W / 2;
-    if (!pitchStateRef.current) pitchStateRef.current = { bufs: [], writeIdx: 0, phase: 0 };
+    const B = 32768;
+    const MIN_DELAY = 4096, MAX_DELAY = 12288, SEEK = 512, CORR_LEN = 256, FADE = 128;
+    if (!pitchStateRef.current)
+      pitchStateRef.current = { bufs: [new Float32Array(B)], writeIdx: 0, v: 0, initialized: false, fadePos: -1, fadeOldOffset: 0 };
     const st = pitchStateRef.current;
-    if (st.bufs.length < 1) st.bufs.push(new Float32Array(B));
     const buf = st.bufs[0];
     const n = out0.length;
+
     for (let i = 0; i < n; i++) {
       const s = inL[i] || 0;
       const wi = st.writeIdx;
-      buf[wi] = s;
+      buf[wi % B] = s;
+
       if (ratio === 1) {
-        out0[i] = s;
-        out1[i] = s;
+        out0[i] = s; out1[i] = s;
+        st.v = wi;
+        st.initialized = wi > MAX_DELAY;
+        st.fadePos = -1;
+      } else if (!st.initialized) {
+        out0[i] = s; out1[i] = s;
+        st.v = wi;
+        if (wi > MAX_DELAY) st.initialized = true;
       } else {
-        st.phase += 1 - ratio;
-        let d1 = st.phase % W;
-        if (d1 < 0) d1 += W;
-        const d2 = (d1 + half) % W;
-        const w1 = Math.sin((Math.PI * d1) / W);
-        const w2 = Math.sin((Math.PI * d2) / W);
-        const s1 = cubicInterp(buf, wi - d1 - W + B, mask);
-        const s2 = cubicInterp(buf, wi - d2 - W + B, mask);
-        const v = w1 * s1 + w2 * s2;
-        out0[i] = v;
-        out1[i] = v;
+        const delay = wi - st.v;
+        if (st.fadePos < 0 && (delay > MAX_DELAY || delay < MIN_DELAY)) {
+          const target = (MIN_DELAY + MAX_DELAY) / 2;
+          const jump = delay - target;
+          let bestDelta = 0, bestErr = Infinity;
+          for (let delta = -SEEK; delta <= SEEK; delta += 4) {
+            let err = 0;
+            const a0 = st.v, b0 = st.v + jump + delta;
+            for (let k = 0; k < CORR_LEN; k += 2) {
+              const df = buf[(a0 + k) % B] - buf[(b0 + k) % B];
+              err += df * df;
+              if (err >= bestErr) break;
+            }
+            if (err < bestErr) { bestErr = err; bestDelta = delta; }
+          }
+          const oldRead = st.v;
+          st.v = oldRead + jump + bestDelta;
+          st.fadeOldOffset = oldRead - st.v;
+          st.fadePos = Math.abs(st.fadeOldOffset) > 8192 ? -1 : 0;
+        }
+
+        const t = st.fadePos >= 0 ? st.fadePos / FADE : 1;
+        const sNew = cubicInterp(buf, st.v, B);
+        let val = sNew;
+        if (st.fadePos >= 0) {
+          const sOld = cubicInterp(buf, st.v + st.fadeOldOffset, B);
+          val = sNew * t + sOld * (1 - t);
+        }
+        out0[i] = val; out1[i] = val;
+        if (st.fadePos >= 0) {
+          st.fadePos++;
+          if (st.fadePos >= FADE) st.fadePos = -1;
+        }
+        st.v += ratio;
       }
-      st.writeIdx = (st.writeIdx + 1) & mask;
+
+      st.writeIdx++;
     }
   }
 
