@@ -51,8 +51,11 @@ def current_version() -> str:
         return "?"
 
 
-def _http_get(url: str, timeout: int = 30) -> bytes:
-    req = urllib.request.Request(url, headers={"User-Agent": "PracticeMachine-Updater"})
+def _http_get(url: str, timeout: int = 30, headers: dict | None = None) -> bytes:
+    h = {"User-Agent": "PracticeMachine-Updater"}
+    if headers:
+        h.update(headers)
+    req = urllib.request.Request(url, headers=h)
     with urllib.request.urlopen(req, timeout=timeout) as r:
         return r.read()
 
@@ -98,20 +101,73 @@ def _is_protected(rel: str) -> bool:
 
 
 def _download_zip(manifest: dict, dest: str) -> None:
-    url = manifest.get("zip_url") or (
-        "https://drive.usercontent.google.com/download?id=%s&export=download&confirm=t"
-        % manifest.get("zip_file_id", "")
-    )
-    data = _http_get(url, timeout=300)
-    if data[:2] != b"PK":
-        raise RuntimeError("다운로드한 파일이 zip이 아님 (Drive 오류 페이지 가능성)")
+    urls = []
+    url = manifest.get("zip_url")
+    if url:
+        urls.append(url)
+    fid = manifest.get("zip_file_id", "")
+    if fid:
+        urls.append(
+            "https://drive.usercontent.google.com/download?id=%s&export=download&confirm=t" % fid
+        )
+    # GitHub releases/latest CDN은 배포 직후 수 분간 오래된 에셋을 캐시로 줄 수 있다
+    # (실측: 정크 포함 구버전 zip 반복 전송) → api.github.com octet-stream이 최우선 신선 소스
+    if "releases/latest/download" in (url or ""):
+        api = _github_asset_api_url(url)
+        if api:
+            urls.insert(0, api)
+
     expected = str(manifest.get("sha256", "")).lower()
-    if expected:
-        got = hashlib.sha256(data).hexdigest()
-        if got != expected:
-            raise RuntimeError(f"sha256 불일치 (기대 {expected[:12]}… / 실제 {got[:12]}…)")
-    with open(dest, "wb") as f:
-        f.write(data)
+    last_err = "다운로드 실패"
+    for u in urls:
+        try:
+            headers = {"Accept": "application/octet-stream"} if "api.github.com" in u else None
+            data = _http_get(u, timeout=300, headers=headers)
+            if data[:2] != b"PK":
+                last_err = "다운로드한 파일이 zip이 아님 (오류 페이지 가능성)"
+                continue
+            if expected:
+                got = hashlib.sha256(data).hexdigest()
+                if got != expected:
+                    last_err = f"sha256 불일치 — CDN 캐시 지연 가능성 ({got[:12]}…)"
+                    continue
+            with open(dest, "wb") as f:
+                f.write(data)
+            return
+        except Exception as e:
+            last_err = str(e)[:200]
+    raise RuntimeError(f"업데이트 zip 다운로드 실패: {last_err}")
+
+
+def _github_asset_api_url(release_download_url: str) -> str | None:
+    """releases/latest/download/update.zip → api.github.com octet-stream asset URL.
+
+    무인증 허용(시간당 60회) — CDN 캐시를 우회해 항상 신선한 에셋을 받는다.
+    """
+    try:
+        import re as _re
+
+        m = _re.match(r"https://github\.com/([^/]+)/([^/]+)/releases/latest/download/(.+)", release_download_url)
+        if not m:
+            return None
+        owner, repo, fname = m.groups()
+        info = json.loads(
+            _http_get_text(f"https://api.github.com/repos/{owner}/{repo}/releases/latest")
+        )
+        for a in info.get("assets", []):
+            if a.get("name") == fname:
+                return a.get("url")  # api asset url — Accept: octet-stream 필요
+    except Exception:
+        pass
+    return None
+
+
+def _http_get_text(url: str, timeout: int = 30) -> str:
+    import urllib.request as _ur
+
+    req = _ur.Request(url, headers={"User-Agent": "PracticeMachine-updater", "Accept": "application/vnd.github+json"})
+    with _ur.urlopen(req, timeout=timeout) as r:
+        return r.read().decode("utf-8", "replace")
 
 
 def set_update_status(status: str, detail: str = "") -> None:
