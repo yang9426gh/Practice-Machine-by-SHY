@@ -475,7 +475,7 @@ export default function KaraokePage() {
       if (!el) return;
       const d = (window as any).__pmDebug || {};
       el.textContent = d.workletError
-        ? `pitch engine: ERROR (${String(d.workletError).slice(0, 40)})`
+        ? `pitch ERR: ${String(d.workletError).slice(0, 200)}`
         : d.wired === "pitch"
           ? `pitch engine: OK (ratio ${(d.ratio ?? 1).toFixed(3)})`
           : d.worklet
@@ -1321,18 +1321,27 @@ export default function KaraokePage() {
             })
             .catch((e) => {
               workletLoadingRef.current = false;
-              (window as any).__pmDebug = {
-                ...(window as any).__pmDebug,
-                workletError: String(e) + " | " + navigator.userAgent.slice(0, 60),
-              };
+              const msg =
+                String(e) +
+                " | aw=" + (typeof ctx.audioWorklet) +
+                " | " + navigator.userAgent;
+              (window as any).__pmDebug = { ...(window as any).__pmDebug, workletError: msg };
+              try {
+                fetch("/client-log", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ kind: "worklet", msg, url: location.href, ts: new Date().toISOString() }) }).catch(() => {});
+              } catch {}
               console.warn("pitch worklet load failed", e);
             });
         } catch (e) {
           workletLoadingRef.current = false;
-          (window as any).__pmDebug = {
-            ...(window as any).__pmDebug,
-            workletError: "addModule unavailable: " + String(e) + " | " + navigator.userAgent.slice(0, 60),
-          };
+          const msg =
+            "addModule throw: " + String(e) +
+            " | ctor=" + (ctx && ctx.constructor ? ctx.constructor.name : "?") +
+            " | aw=" + (typeof ctx.audioWorklet) +
+            " | " + navigator.userAgent;
+          (window as any).__pmDebug = { ...(window as any).__pmDebug, workletError: msg };
+          try {
+            fetch("/client-log", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ kind: "worklet", msg, url: location.href, ts: new Date().toISOString() }) }).catch(() => {});
+          } catch {}
         }
       }
     }
