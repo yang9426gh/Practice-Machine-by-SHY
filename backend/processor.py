@@ -378,6 +378,7 @@ def separate_stems(
             cmd = base_cmd + ["--device", "cuda", input_file]
             print(f"[*] Demucs cmd (try cuda): {' '.join(cmd)}")
         elif g["device"] == "mps":
+            cmd = base_cmd + ["--device", "mps", input_file]
             print(f"[*] Demucs cmd (try mps): {' '.join(cmd)}")
         else:
             cmd = base_cmd + [input_file]
