@@ -244,17 +244,29 @@ fn main() {
             // 프론트가 Sing Mode 상태를 백엔드(/settings/sing-mode)에 저장하면,
             // 셸이 감시해 OS 창 전체화면을 직접 제어한다. 페이지 이동·영상 로드와
             // 무관하게 창 상태가 고정된다 (HTML5 Fullscreen API는 페이지 수명에 묶여 해제됨).
+            //
+            // 진동(flapping) 방지: 상태 변경은 "연속 2회 동일 읽답"일 때만 적용하고,
+            // 요청 실패/타임아웃은 상태를 알 수 없음(None)으로 보고 기존 창 상태를 유지한다.
             {
                 let w2 = win.clone();
                 thread::spawn(move || {
-                    let mut last: Option<bool> = None;
+                    let mut last_raw: Option<bool> = None;
+                    let mut applied: Option<bool> = None;
                     loop {
                         thread::sleep(Duration::from_secs(2));
-                        let on = poll_sing_mode();
-                        if Some(on) != last {
-                            let _ = w2.set_fullscreen(on);
-                            log(&format!("[sing] fullscreen -> {}", on));
-                            last = Some(on);
+                        match poll_sing_mode() {
+                            Some(on) => {
+                                if Some(on) == last_raw && Some(on) != applied {
+                                    let _ = w2.set_fullscreen(on);
+                                    log(&format!("[sing] fullscreen -> {}", on));
+                                    applied = Some(on);
+                                }
+                                last_raw = Some(on);
+                            }
+                            None => {
+                                // 서버 무응답 — 창 상태 유지, 재확인 요구
+                                last_raw = None;
+                            }
                         }
                     }
                 });
@@ -266,9 +278,11 @@ fn main() {
 }
 
 /// 백엔드에서 Sing Mode 상태 폴링 (std 전용 미니 HTTP 클라이언트 — 의존성 추가 없이)
-fn poll_sing_mode() -> bool {
+/// 성공 시 Some(상태), 실패(접속불가/타임아웃/파싱불가) 시 None — 창 상태를 흔들지 않기 위함
+fn poll_sing_mode() -> Option<bool> {
     use std::io::{Read, Write};
     let mut resp = String::new();
+    let mut ok = false;
     for _ in 0..2 {
         match std::net::TcpStream::connect("127.0.0.1:8011") {
             Ok(mut s) => {
@@ -278,6 +292,7 @@ fn poll_sing_mode() -> bool {
                     let mut buf = Vec::new();
                     if s.read_to_end(&mut buf).is_ok() {
                         resp = String::from_utf8_lossy(&buf).to_string();
+                        ok = true;
                     }
                 }
                 break;
@@ -288,8 +303,17 @@ fn poll_sing_mode() -> bool {
             }
         }
     }
+    if !ok {
+        return None;
+    }
     // 응답 본문에서 "on": true/false 추출
-    resp.rsplit_once("\r\n\r\n")
-        .map(|(_, body)| body.contains("\"on\": true") || body.contains("\"on\":true"))
-        .unwrap_or(false)
+    resp.rsplit_once("\r\n\r\n").and_then(|(_, body)| {
+        if body.contains("\"on\": true") || body.contains("\"on\":true") {
+            Some(true)
+        } else if body.contains("\"on\": false") || body.contains("\"on\":false") {
+            Some(false)
+        } else {
+            None
+        }
+    })
 }
