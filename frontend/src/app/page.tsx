@@ -541,7 +541,7 @@ export default function KaraokePage() {
       el.textContent = d.workletError
         ? `pitch ERR: ${String(d.workletError).slice(0, 200)}`
         : d.wired === "pitch"
-          ? `pitch engine: OK (ratio ${(d.ratio ?? 1).toFixed(3)})`
+          ? `pitch engine: OK (wsola, ratio ${(d.ratio ?? 1).toFixed(3)})`
           : d.wired === "pitch-sp"
             ? `pitch engine: OK (fallback, ratio ${(d.ratio ?? 1).toFixed(3)})`
             : d.worklet
@@ -1384,14 +1384,15 @@ export default function KaraokePage() {
       }
 
       // 워크렛(내장 피치시프트 플러그인) 1회 로드 — Sing Mode에서만 체인에 장착됨
+      // v2: WSOLA(상관분석 스플라이스) — doubling 없음
       if (!workletLoadingRef.current) {
         workletLoadingRef.current = true;
         try {
           ctx.audioWorklet
-            .addModule("/pitch-worklet.js")
+            .addModule("/pitch-wsola.js?v=2")
             .then(() => {
               if (audioCtxRef.current && !pitchNodeRef.current) {
-                pitchNodeRef.current = new AudioWorkletNode(audioCtxRef.current, "pm-pitch-shift", {
+                pitchNodeRef.current = new AudioWorkletNode(audioCtxRef.current, "pm-wsola-shift", {
                   numberOfInputs: 1,
                   numberOfOutputs: 1,
                   outputChannelCount: [2],
