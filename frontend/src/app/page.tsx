@@ -2275,6 +2275,8 @@ export default function KaraokePage() {
 
     setUrl(inputUrl);
     setVideoId(id);
+    // Sing Mode: 곡 로드 시 키를 원키로 리셋 (누적되어 ±6 고정되는 것 방지) — 동기 실행으로 확정
+    if (singModeRef.current && singKeySemi() !== 0) setSingKeySemi(0);
     setStems({});
     setStemOrder([]);
     setStemVolumes({});
