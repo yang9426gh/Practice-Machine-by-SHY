@@ -1285,7 +1285,12 @@ export default function KaraokePage() {
       wireMasterOutput();
 
       // 워크렛(내장 피치시프트 플러그인) 1회 로드 — Sing Mode에서만 체인에 장착됨
-      if (!workletLoadingRef.current && typeof ctx.audioWorklet !== "undefined") {
+      if (typeof ctx.audioWorklet === "undefined") {
+        (window as any).__pmDebug = {
+          ...(window as any).__pmDebug,
+          workletError: "AudioWorklet unsupported (browser too old)",
+        };
+      } else if (!workletLoadingRef.current) {
         workletLoadingRef.current = true;
         ctx.audioWorklet
           .addModule("/pitch-worklet.js")
