@@ -354,6 +354,10 @@ export default function KaraokePage() {
   const workletLoadingRef = useRef(false);
   const singModeRef = useRef(false);
   const singKeyRef = useRef(0);
+  // AudioWorklet 비가용(비보안 컨텍스트 등) 환경용 폴백 — ScriptProcessor 동일 DSP
+  const scriptPitchRef = useRef<ScriptProcessorNode | null>(null);
+  const pitchRatioRef = useRef(1);
+  const pitchStateRef = useRef<{ bufs: Float32Array[]; writeIdx: number; phase: number } | null>(null);
   useEffect(() => {
     singModeRef.current = singMode;
   }, [singMode]);
@@ -427,13 +431,14 @@ export default function KaraokePage() {
 
   useEffect(() => {
     singKeyRef.current = singKey;
-    const node = pitchNodeRef.current;
     const ratio = Math.pow(2, singKey / 12);
+    pitchRatioRef.current = ratio;
+    const node = pitchNodeRef.current;
     if (node) {
       const p = node.parameters.get("ratio");
       if (p) p.value = ratio;
-      (window as any).__pmDebug = { ...(window as any).__pmDebug, ratio, key: singKey };
     }
+    (window as any).__pmDebug = { ...(window as any).__pmDebug, ratio, key: singKey };
   }, [singKey, audioReady, singMode]);
 
   function wireMasterOutput() {
@@ -451,6 +456,14 @@ export default function KaraokePage() {
       } catch {}
       pitchNodeRef.current.connect(ctx.destination);
       (window as any).__pmDebug = { ...(window as any).__pmDebug, wired: "pitch", worklet: true };
+    } else if (singModeRef.current && scriptPitchRef.current) {
+      // 폴백: AudioWorklet 비가용(비보안 컨텍스트) — ScriptProcessor 동일 DSP
+      m.connect(scriptPitchRef.current);
+      try {
+        scriptPitchRef.current.disconnect();
+      } catch {}
+      scriptPitchRef.current.connect(ctx.destination);
+      (window as any).__pmDebug = { ...(window as any).__pmDebug, wired: "pitch-sp", worklet: false };
     } else {
       m.connect(ctx.destination);
       (window as any).__pmDebug = {
@@ -459,6 +472,47 @@ export default function KaraokePage() {
         worklet: !!pitchNodeRef.current,
         singMode: singModeRef.current,
       };
+    }
+  }
+
+  // 피치시프트 DSP (워크렛과 동일 알고리즘 — ScriptProcessor 폴백용)
+  function processPitchBlock(inL: Float32Array, out0: Float32Array, out1: Float32Array, ratio: number) {
+    const W = 2048;
+    const B = 8192;
+    const mask = B - 1;
+    const half = W / 2;
+    if (!pitchStateRef.current) pitchStateRef.current = { bufs: [], writeIdx: 0, phase: 0 };
+    const st = pitchStateRef.current;
+    if (st.bufs.length < 1) st.bufs.push(new Float32Array(B));
+    const buf = st.bufs[0];
+    const n = out0.length;
+    for (let i = 0; i < n; i++) {
+      const s = inL[i] || 0;
+      const wi = st.writeIdx;
+      buf[wi] = s;
+      if (ratio === 1) {
+        out0[i] = s;
+        out1[i] = s;
+      } else {
+        st.phase += 1 - ratio;
+        let d1 = st.phase % W;
+        if (d1 < 0) d1 += W;
+        const d2 = (d1 + half) % W;
+        const w1 = Math.sin((Math.PI * d1) / W);
+        const w2 = Math.sin((Math.PI * d2) / W);
+        const p1 = wi - d1 - W + B;
+        const i1 = Math.floor(p1);
+        const f1 = p1 - i1;
+        const s1 = buf[i1 & mask] * (1 - f1) + buf[(i1 + 1) & mask] * f1;
+        const p2 = wi - d2 - W + B;
+        const i2 = Math.floor(p2);
+        const f2 = p2 - i2;
+        const s2 = buf[i2 & mask] * (1 - f2) + buf[(i2 + 1) & mask] * f2;
+        const v = w1 * s1 + w2 * s2;
+        out0[i] = v;
+        out1[i] = v;
+      }
+      st.writeIdx = (st.writeIdx + 1) & mask;
     }
   }
 
@@ -478,7 +532,9 @@ export default function KaraokePage() {
         ? `pitch ERR: ${String(d.workletError).slice(0, 200)}`
         : d.wired === "pitch"
           ? `pitch engine: OK (ratio ${(d.ratio ?? 1).toFixed(3)})`
-          : d.worklet
+          : d.wired === "pitch-sp"
+            ? `pitch engine: OK (fallback, ratio ${(d.ratio ?? 1).toFixed(3)})`
+            : d.worklet
             ? `pitch engine: idle`
             : `pitch engine: not loaded`;
       el.style.color = d.wired === "pitch" ? "#4ade80" : "#f87171";
@@ -1298,8 +1354,24 @@ export default function KaraokePage() {
 
     if (!masterGainRef.current) {
       masterGainRef.current = ctx.createGain();
-      // 출력 배선은 wireMasterOutput로 — Sing Mode에선 피치시프트 워크렛 경유
+      // 출력 배선은 wireMasterOutput로 — Sing Mode에선 피치시프트 경유
       wireMasterOutput();
+
+      // 폴백 피치시프트 노드 (ScriptProcessor — 정책 게이트 없음, 모든 환경 동작)
+      if (!scriptPitchRef.current) {
+        try {
+          const sp = ctx.createScriptProcessor(2048, 1, 2);
+          sp.onaudioprocess = (ev) => {
+            const inp = ev.inputBuffer.getChannelData(0);
+            const o0 = ev.outputBuffer.getChannelData(0);
+            const o1 = ev.outputBuffer.numberOfChannels > 1 ? ev.outputBuffer.getChannelData(1) : o0;
+            processPitchBlock(inp, o0, o1, pitchRatioRef.current);
+          };
+          scriptPitchRef.current = sp;
+        } catch (e) {
+          console.warn("script pitch node create failed", e);
+        }
+      }
 
       // 워크렛(내장 피치시프트 플러그인) 1회 로드 — Sing Mode에서만 체인에 장착됨
       if (!workletLoadingRef.current) {
