@@ -180,6 +180,15 @@ def status_watcher(icon):
 
 
 def main():
+    # 단일 인스턴스 가드 — 트레이 이중 실행 시 감독관 경쟁으로 유령 서버·GUI 사망 (실측)
+    try:
+        import ctypes
+
+        _mutex = ctypes.windll.kernel32.CreateMutexW(None, False, "PM_Tray_SingleInstance")
+        if ctypes.windll.kernel32.GetLastError() == 183:  # ERROR_ALREADY_EXISTS
+            return
+    except Exception:
+        pass
     try:
         import pystray
         from PIL import Image
