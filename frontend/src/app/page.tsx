@@ -408,6 +408,12 @@ export default function KaraokePage() {
     setStemVolumes((v) => ({ ...v, vocals: lvl }));
   }, [singMode, singVocalIdxS, videoUrl]);
 
+  // 키(Transpose)는 곡을 불러올 때마다 original key로 초기화
+  useEffect(() => {
+    if (singMode && videoUrl && singKeySemi() !== 0) setSingKeySemi(0);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [videoUrl, singMode]);
+
   // ---- Sing 키: 상태 동기화 + 워크렛 ratio 적용 + 마스터 배선 ----
   // Sing Mode 진입 시 믹스 모드를 강제로 'vocal'(보컬 모드)로 전환하고,
   // 종료 시 이전 모드를 복원 — 보컬 레벨이 어떤 모드에서도 확실하게 적용되도록
@@ -495,27 +501,26 @@ export default function KaraokePage() {
     return ((a * f + b) * f + c) * f + x0;
   }
 
-  function processPitchBlock(inL: Float32Array, out0: Float32Array, out1: Float32Array, ratio: number) {
+  function processPitchBlock(inCh: Float32Array[], outCh: Float32Array[], ratio: number) {
     const B = 32768;
     const MIN_DELAY = 4096, MAX_DELAY = 12288, SEEK = 512, CORR_LEN = 256, FADE = 128;
     if (!pitchStateRef.current)
-      pitchStateRef.current = { bufs: [new Float32Array(B)], writeIdx: 0, v: 0, initialized: false, fadePos: -1, fadeOldOffset: 0 };
+      pitchStateRef.current = { bufs: [], writeIdx: 0, v: 0, initialized: false, fadePos: -1, fadeOldOffset: 0 };
     const st = pitchStateRef.current;
-    const buf = st.bufs[0];
-    const n = out0.length;
+    while (st.bufs.length < inCh.length) st.bufs.push(new Float32Array(B));
+    const n = outCh[0].length;
 
     for (let i = 0; i < n; i++) {
-      const s = inL[i] || 0;
       const wi = st.writeIdx;
-      buf[wi % B] = s;
+      for (let ch = 0; ch < inCh.length; ch++) st.bufs[ch][wi % B] = inCh[ch][i] || 0;
 
       if (ratio === 1) {
-        out0[i] = s; out1[i] = s;
+        for (let ch = 0; ch < outCh.length; ch++) outCh[ch][i] = inCh[ch][i] || 0;
         st.v = wi;
         st.initialized = wi > MAX_DELAY;
         st.fadePos = -1;
       } else if (!st.initialized) {
-        out0[i] = s; out1[i] = s;
+        for (let ch = 0; ch < outCh.length; ch++) outCh[ch][i] = inCh[ch][i] || 0;
         st.v = wi;
         if (wi > MAX_DELAY) st.initialized = true;
       } else {
@@ -524,11 +529,12 @@ export default function KaraokePage() {
           const target = (MIN_DELAY + MAX_DELAY) / 2;
           const jump = delay - target;
           let bestDelta = 0, bestErr = Infinity;
+          // 스플라이스 정렬은 ch0 기준 — 양채널 동일 점프로 스테레오 이미지 보존
           for (let delta = -SEEK; delta <= SEEK; delta += 4) {
             let err = 0;
             const a0 = st.v, b0 = st.v + jump + delta;
             for (let k = 0; k < CORR_LEN; k += 2) {
-              const df = buf[(a0 + k) % B] - buf[(b0 + k) % B];
+              const df = st.bufs[0][(a0 + k) % B] - st.bufs[0][(b0 + k) % B];
               err += df * df;
               if (err >= bestErr) break;
             }
@@ -541,13 +547,16 @@ export default function KaraokePage() {
         }
 
         const t = st.fadePos >= 0 ? st.fadePos / FADE : 1;
-        const sNew = cubicInterp(buf, st.v, B);
-        let val = sNew;
-        if (st.fadePos >= 0) {
-          const sOld = cubicInterp(buf, st.v + st.fadeOldOffset, B);
-          val = sNew * t + sOld * (1 - t);
+        for (let ch = 0; ch < outCh.length; ch++) {
+          const buf = st.bufs[ch];
+          const sNew = cubicInterp(buf, st.v, B);
+          let val = sNew;
+          if (st.fadePos >= 0) {
+            const sOld = cubicInterp(buf, st.v + st.fadeOldOffset, B);
+            val = sNew * t + sOld * (1 - t);
+          }
+          outCh[ch][i] = val;
         }
-        out0[i] = val; out1[i] = val;
         if (st.fadePos >= 0) {
           st.fadePos++;
           if (st.fadePos >= FADE) st.fadePos = -1;
@@ -1401,15 +1410,16 @@ export default function KaraokePage() {
       wireMasterOutput();
 
       // 폴백 피치시프트 노드 (ScriptProcessor — 정책 게이트 없음, 모든 환경 동작)
-      // 버퍼 4096: 메인 스레드 지터에 의한 언더런(글리치) 내성 강화
+      // 버퍼 4096: 메인 스레드 지터 내성 / 입출력 2채널: 스테레오 보존 (모노 다운믹스 = 위상 간섭 원인)
       if (!scriptPitchRef.current) {
         try {
-          const sp = ctx.createScriptProcessor(4096, 1, 2);
+          const sp = ctx.createScriptProcessor(4096, 2, 2);
           sp.onaudioprocess = (ev) => {
-            const inp = ev.inputBuffer.getChannelData(0);
+            const i0 = ev.inputBuffer.getChannelData(0);
+            const i1 = ev.inputBuffer.numberOfChannels > 1 ? ev.inputBuffer.getChannelData(1) : i0;
             const o0 = ev.outputBuffer.getChannelData(0);
             const o1 = ev.outputBuffer.numberOfChannels > 1 ? ev.outputBuffer.getChannelData(1) : o0;
-            processPitchBlock(inp, o0, o1, pitchRatioRef.current);
+            processPitchBlock([i0, i1], [o0, o1], pitchRatioRef.current);
           };
           scriptPitchRef.current = sp;
         } catch (e) {
