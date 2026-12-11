@@ -2622,8 +2622,8 @@ export default function KaraokePage() {
             </div>
           </div>
         ) : (
-          <div className="h-full w-full flex items-center justify-center px-6">
-            <div className="max-w-md w-full rounded-2xl border border-zinc-800 bg-zinc-950/70 p-6 text-center space-y-4 shadow-lg">
+          <div className="h-full w-full flex items-center justify-center px-6 overflow-y-auto">
+            <div className="max-w-md w-full rounded-2xl border border-zinc-800 bg-zinc-950/70 p-6 text-center space-y-4 shadow-lg my-auto">
               <div className="text-2xl">🎤</div>
               <div className="text-zinc-100 font-semibold">곡을 선택해 연습을 시작하세요</div>
               <p className="text-xs text-zinc-400 leading-relaxed">
