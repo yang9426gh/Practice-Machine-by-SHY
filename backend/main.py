@@ -2067,6 +2067,21 @@ def settings_sing_mode_get():
     return {"on": _read_sing_mode()}
 
 
+@app.post("/client-log")
+def client_log(entry: dict = Body(...)):
+    """클라이언트(JS) 예외 로그 수집 — standalone/브라우저 어디서든."""
+    try:
+        line = json.dumps(
+            {"ts": entry.get("ts", ""), "kind": entry.get("kind", ""), "msg": entry.get("msg", ""), "url": entry.get("url", "")},
+            ensure_ascii=False,
+        )
+        with open(os.path.join(DATA_DIR, "client_errors.log"), "a", encoding="utf-8") as f:
+            f.write(line + "\n")
+    except Exception:
+        pass
+    return {"ok": True}
+
+
 @app.post("/settings/sing-mode")
 def settings_sing_mode_set(on: bool = Body(..., embed=True)):
     try:

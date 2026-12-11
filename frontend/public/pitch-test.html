@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>PM Pitch Worklet Test</title>
+<style>
+  body { background: #09090b; color: #eee; font-family: sans-serif; padding: 24px; }
+  button { padding: 10px 16px; margin: 6px; font-size: 15px; background: #18181b; color: #eee; border: 1px solid #3f3f46; border-radius: 8px; cursor: pointer; }
+  #out { margin-top: 16px; font-family: monospace; white-space: pre-wrap; }
+  .ok { color: #4ade80; } .bad { color: #f87171; }
+</style>
+</head>
+<body>
+<h2>PM Pitch Worklet 자동 검증</h2>
+<button onclick="runTest()">자동 검증 실행 (OfflineAudioContext)</button>
+<button onclick="playLive()">실시간 듣기: 440Hz → Key +2</button>
+<button onclick="playLive(0)">실시간 듣기: 440Hz → 원키</button>
+<div id="out"></div>
+<script>
+function log(msg, cls) {
+  const d = document.getElementById("out");
+  const s = document.createElement("div");
+  s.className = cls || "";
+  s.textContent = msg;
+  d.appendChild(s);
+}
+
+function autocorrFreq(buf, sampleRate) {
+  // 저역대 기본주파수 추정 (autocorrelation, 200~1000Hz)
+  const n = buf.length;
+  let bestLag = -1, bestCorr = 0;
+  const minLag = Math.floor(sampleRate / 1000), maxLag = Math.floor(sampleRate / 200);
+  for (let lag = minLag; lag <= maxLag; lag++) {
+    let c = 0;
+    for (let i = 0; i < n - lag; i++) c += buf[i] * buf[i + lag];
+    if (c > bestCorr) { bestCorr = c; bestLag = lag; }
+  }
+  return bestLag > 0 ? sampleRate / bestLag : 0;
+}
+
+async function renderThroughWorklet(semitones) {
+  const sr = 44100;
+  const off = new OfflineAudioContext(1, sr * 1.0, sr);
+  await off.audioWorklet.addModule("/pitch-worklet.js");
+  const node = new AudioWorkletNode(off, "pm-pitch-shift", { outputChannelCount: [1] });
+  const osc = off.createOscillator();
+  osc.frequency.value = 440;
+  const g = off.createGain(); g.gain.value = 0.5;
+  osc.connect(g).connect(node).connect(off.destination);
+  const ratioP = node.parameters.get("ratio");
+  ratioP.value = Math.pow(2, semitones / 12);
+  osc.start(0.1); osc.stop(0.95);
+  const buf = await off.startRendering();
+  // 앞 0.15s (워밍업) 제외
+  const data = buf.getChannelData(0).slice(Math.floor(sr * 0.25), Math.floor(sr * 0.9));
+  return autocorrFreq(data, sr);
+}
+
+async function runTest() {
+  const out = document.getElementById("out");
+  out.innerHTML = "";
+  try {
+    const f0 = await renderThroughWorklet(0);
+    log(`원키 (ratio=1): ${f0.toFixed(1)} Hz (기대 440)`, Math.abs(f0 - 440) < 15 ? "ok" : "bad");
+    const f2 = await renderThroughWorklet(2);
+    const expect2 = 440 * Math.pow(2, 2 / 12);
+    log(`Key +2: ${f2.toFixed(1)} Hz (기대 ${expect2.toFixed(1)})`, Math.abs(f2 - expect2) < 25 ? "ok" : "bad");
+    const f2n = await renderThroughWorklet(-2);
+    const expect2n = 440 * Math.pow(2, -2 / 12);
+    log(`Key -2: ${f2n.toFixed(1)} Hz (기대 ${expect2n.toFixed(1)})`, Math.abs(f2n - expect2n) < 25 ? "ok" : "bad");
+    const pass = Math.abs(f2 - expect2) < 25 && Math.abs(f2n - expect2n) < 25;
+    log(pass ? "=== 워크렛 정상 ===" : "=== 워크렛 이상 — 위 수치 확인 필요 ===", pass ? "ok" : "bad");
+    window.__pmPitchTest = { f0, f2, f2n, pass };
+  } catch (e) {
+    log("오류: " + e, "bad");
+    window.__pmPitchTest = { error: String(e) };
+  }
+}
+
+async function playLive(semitones = 2) {
+  const ctx = new AudioContext();
+  await ctx.audioWorklet.addModule("/pitch-worklet.js");
+  const node = new AudioWorkletNode(ctx, "pm-pitch-shift", { outputChannelCount: [2] });
+  node.parameters.get("ratio").value = Math.pow(2, semitones / 12);
+  const osc = ctx.createOscillator();
+  osc.frequency.value = 440;
+  const g = ctx.createGain(); g.gain.value = 0.3;
+  osc.connect(g).connect(node).connect(ctx.destination);
+  osc.start();
+  setTimeout(() => { osc.stop(); ctx.close(); }, 3000);
+}
+</script>
+</body>
+</html>
