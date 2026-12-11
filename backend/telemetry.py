@@ -48,7 +48,7 @@ def _read_settings_env() -> dict:
 
 
 def telemetry_url() -> str:
-    return (os.environ.get(_ENV_URL) or _read_settings_env().get(_ENV_URL, "")).strip()
+    return (os.environ.get(_ENV_URL) or _read_settings_env().get(_ENV_URL, "")).strip() or FORM_RESPONSE_URL
 
 
 def telemetry_enabled() -> bool:
@@ -111,7 +111,7 @@ def post_event(event: str, fields: dict | None = None, delay: float = 0.0) -> No
             data = urllib.parse.urlencode(
                 {ENTRY_MAP.get(k, k): ("" if v is None else str(v)) for k, v in payload.items() if k in ENTRY_MAP}
             ).encode()
-            url = telemetry_url() or FORM_RESPONSE_URL
+            url = telemetry_url()
             req = urllib.request.Request(url, data=data, method="POST")
             urllib.request.urlopen(req, timeout=10)
         except Exception:
