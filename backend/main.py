@@ -3,7 +3,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse
 from fastapi import HTTPException
-from fastapi import Body
+from fastapi import Body, Request
 from starlette.concurrency import run_in_threadpool
 from pydantic import BaseModel
 import os
@@ -2083,10 +2083,14 @@ def client_log(entry: dict = Body(...)):
 
 
 @app.post("/settings/sing-mode")
-def settings_sing_mode_set(on: bool = Body(..., embed=True)):
+def settings_sing_mode_set(request: Request, on: bool = Body(..., embed=True)):
+    """Sing Mode 상태 저장. 셸 전체화면은 '로컬(127.0.0.1) 클라이언트'의 상태만 따름 —
+    원격 브라우저의 싱 모드가 셸 창 상태를 뒤집는 cross-device 충돌 방지."""
     try:
-        with open(_SING_MODE_FILE, "w", encoding="utf-8") as f:
-            json.dump({"on": bool(on)}, f)
+        host = request.client.host if request.client else ""
+        if host in ("127.0.0.1", "localhost", "::1"):
+            with open(_SING_MODE_FILE, "w", encoding="utf-8") as f:
+                json.dump({"on": bool(on)}, f)
     except Exception:
         pass
     return {"on": _read_sing_mode()}
