@@ -1302,32 +1302,38 @@ export default function KaraokePage() {
       wireMasterOutput();
 
       // 워크렛(내장 피치시프트 플러그인) 1회 로드 — Sing Mode에서만 체인에 장착됨
-      if (typeof ctx.audioWorklet === "undefined") {
-        (window as any).__pmDebug = {
-          ...(window as any).__pmDebug,
-          workletError: "AudioWorklet unsupported (browser too old)",
-        };
-      } else if (!workletLoadingRef.current) {
+      if (!workletLoadingRef.current) {
         workletLoadingRef.current = true;
-        ctx.audioWorklet
-          .addModule("/pitch-worklet.js")
-          .then(() => {
-            if (audioCtxRef.current && !pitchNodeRef.current) {
-              pitchNodeRef.current = new AudioWorkletNode(audioCtxRef.current, "pm-pitch-shift", {
-                numberOfInputs: 1,
-                numberOfOutputs: 1,
-                outputChannelCount: [2],
-              });
-              const p = pitchNodeRef.current.parameters.get("ratio");
-              if (p) p.value = Math.pow(2, singKeyRef.current / 12);
-              wireMasterOutput();
-            }
-          })
-          .catch((e) => {
-            workletLoadingRef.current = false;
-            (window as any).__pmDebug = { ...(window as any).__pmDebug, workletError: String(e) };
-            console.warn("pitch worklet load failed", e);
-          });
+        try {
+          ctx.audioWorklet
+            .addModule("/pitch-worklet.js")
+            .then(() => {
+              if (audioCtxRef.current && !pitchNodeRef.current) {
+                pitchNodeRef.current = new AudioWorkletNode(audioCtxRef.current, "pm-pitch-shift", {
+                  numberOfInputs: 1,
+                  numberOfOutputs: 1,
+                  outputChannelCount: [2],
+                });
+                const p = pitchNodeRef.current.parameters.get("ratio");
+                if (p) p.value = Math.pow(2, singKeyRef.current / 12);
+                wireMasterOutput();
+              }
+            })
+            .catch((e) => {
+              workletLoadingRef.current = false;
+              (window as any).__pmDebug = {
+                ...(window as any).__pmDebug,
+                workletError: String(e) + " | " + navigator.userAgent.slice(0, 60),
+              };
+              console.warn("pitch worklet load failed", e);
+            });
+        } catch (e) {
+          workletLoadingRef.current = false;
+          (window as any).__pmDebug = {
+            ...(window as any).__pmDebug,
+            workletError: "addModule unavailable: " + String(e) + " | " + navigator.userAgent.slice(0, 60),
+          };
+        }
       }
     }
 
