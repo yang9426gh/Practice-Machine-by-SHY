@@ -164,6 +164,7 @@ def download_youtube_audio(
         stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT,
         text=True,
+        encoding="utf-8", errors="replace",
         bufsize=1,
         universal_newlines=True,
     )
@@ -287,6 +288,7 @@ def download_youtube_video(
         stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT,
         text=True,
+        encoding="utf-8", errors="replace",
         bufsize=1,
         universal_newlines=True,
     )
@@ -398,6 +400,7 @@ def separate_stems(
         stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT,
         text=True,
+        encoding="utf-8", errors="replace",
         bufsize=1,
         universal_newlines=True,
         env=demucs_env,
@@ -443,6 +446,7 @@ def separate_stems(
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
             text=True,
+        encoding="utf-8", errors="replace",
             bufsize=1,
             universal_newlines=True,
             env=demucs_env,

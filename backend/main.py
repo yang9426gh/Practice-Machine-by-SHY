@@ -40,6 +40,13 @@ def wav_duration_seconds(path: str) -> float:
 
 app = FastAPI()
 
+# Windows 영문 로케일(cp1252) 콘솔에서 한글 print 크래시 방지 — 전부 UTF-8로 강제
+for _s in (sys.stdout, sys.stderr):
+    try:
+        _s.reconfigure(encoding="utf-8", errors="replace")
+    except Exception:
+        pass
+
 # ---------- 첫실행 워밍업: Demucs 가중치를 백그라운드에서 선다운로드 ----------
 # (첫 실제 스텝 분리가 큰 다운로드 때문에 멈추는 것을 방지)
 try:
