@@ -405,6 +405,19 @@ export default function KaraokePage() {
   }, [singMode, singVocalIdxS, videoUrl]);
 
   // ---- Sing 키: 상태 동기화 + 워크렛 ratio 적용 + 마스터 배선 ----
+  // Sing Mode 진입 시 믹스 모드를 강제로 'vocal'(보컬 모드)로 전환하고,
+  // 종료 시 이전 모드를 복원 — 보컬 레벨이 어떤 모드에서도 확실하게 적용되도록
+  const prevMixModeRef = useRef<MixMode | null>(null);
+  useEffect(() => {
+    if (singMode) {
+      if (prevMixModeRef.current === null) prevMixModeRef.current = mixMode;
+      setMixMode({ kind: "vocal" });
+    } else if (prevMixModeRef.current !== null) {
+      setMixMode(prevMixModeRef.current);
+      prevMixModeRef.current = null;
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [singMode]);
   useEffect(() => {
     setSingKeyState(singKeySemi());
     const h = () => setSingKeyState(singKeySemi());
