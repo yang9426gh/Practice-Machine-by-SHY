@@ -2050,6 +2050,33 @@ async def settings_pick_folder():
     return {"path": path}
 
 
+# ---------- Sing Mode 전역 상태 (셸 폴링용 — 네이티브 전체화면 제어) ----------
+_SING_MODE_FILE = os.path.join(DATA_DIR, "sing_mode.json")
+
+
+def _read_sing_mode() -> bool:
+    try:
+        with open(_SING_MODE_FILE, "r", encoding="utf-8") as f:
+            return bool(json.load(f).get("on", False))
+    except Exception:
+        return False
+
+
+@app.get("/settings/sing-mode")
+def settings_sing_mode_get():
+    return {"on": _read_sing_mode()}
+
+
+@app.post("/settings/sing-mode")
+def settings_sing_mode_set(on: bool = Body(..., embed=True)):
+    try:
+        with open(_SING_MODE_FILE, "w", encoding="utf-8") as f:
+            json.dump({"on": bool(on)}, f)
+    except Exception:
+        pass
+    return {"on": _read_sing_mode()}
+
+
 @app.get("/settings/telemetry")
 def settings_telemetry_get():
     try:

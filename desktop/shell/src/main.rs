@@ -239,8 +239,57 @@ fn main() {
                     }
                 }
             });
+
+            // ---- Sing Mode 네이티브 전체화면 (폴링) ----
+            // 프론트가 Sing Mode 상태를 백엔드(/settings/sing-mode)에 저장하면,
+            // 셸이 감시해 OS 창 전체화면을 직접 제어한다. 페이지 이동·영상 로드와
+            // 무관하게 창 상태가 고정된다 (HTML5 Fullscreen API는 페이지 수명에 묶여 해제됨).
+            {
+                let w2 = win.clone();
+                thread::spawn(move || {
+                    let mut last: Option<bool> = None;
+                    loop {
+                        thread::sleep(Duration::from_secs(2));
+                        let on = poll_sing_mode();
+                        if Some(on) != last {
+                            let _ = w2.set_fullscreen(on);
+                            log(&format!("[sing] fullscreen -> {}", on));
+                            last = Some(on);
+                        }
+                    }
+                });
+            }
             Ok(())
         })
         .run(tauri::generate_context!())
         .expect("tauri run error");
+}
+
+/// 백엔드에서 Sing Mode 상태 폴링 (std 전용 미니 HTTP 클라이언트 — 의존성 추가 없이)
+fn poll_sing_mode() -> bool {
+    use std::io::{Read, Write};
+    let mut resp = String::new();
+    for _ in 0..2 {
+        match std::net::TcpStream::connect("127.0.0.1:8011") {
+            Ok(mut s) => {
+                let req = "GET /settings/sing-mode HTTP/1.0\r\nHost: 127.0.0.1:8011\r\n\r\n";
+                if s.write_all(req.as_bytes()).is_ok() {
+                    let _ = s.set_read_timeout(Some(Duration::from_secs(3)));
+                    let mut buf = Vec::new();
+                    if s.read_to_end(&mut buf).is_ok() {
+                        resp = String::from_utf8_lossy(&buf).to_string();
+                    }
+                }
+                break;
+            }
+            Err(_) => {
+                // 서버 기동 직후 실패 — 짧게 재시도
+                thread::sleep(Duration::from_millis(800));
+            }
+        }
+    }
+    // 응답 본문에서 "on": true/false 추출
+    resp.rsplit_once("\r\n\r\n")
+        .map(|(_, body)| body.contains("\"on\": true") || body.contains("\"on\":true"))
+        .unwrap_or(false)
 }

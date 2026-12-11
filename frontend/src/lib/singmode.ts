@@ -18,6 +18,26 @@ export function setSingMode(v: boolean): void {
     localStorage.setItem(SING_MODE_KEY, v ? "1" : "0");
   } catch {}
   window.dispatchEvent(new Event("pm-sing-mode"));
+  // standalone 셸이 백엔드 상태를 폴링해 네이티브 전체화면을 제어함
+  try {
+    fetch("/settings/sing-mode", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ on: v }),
+    }).catch(() => {});
+  } catch {}
+}
+
+// 페이지 로드 시 셸과 상태 동기화 (앱 재시작 후에도 전체화면 복원)
+export function syncSingMode(): void {
+  const v = isSingMode();
+  try {
+    fetch("/settings/sing-mode", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ on: v }),
+    }).catch(() => {});
+  } catch {}
 }
 
 export function singVocalIdx(): number {

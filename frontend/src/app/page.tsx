@@ -4,7 +4,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Play, Pause, ChevronUp, ChevronDown, Maximize, Minimize, Settings as SettingsIcon } from "lucide-react";
 import { BrandHeader, SupportButton } from "../components/Brand";
-import { isSingMode, setSingMode, singVocalIdx, setSingVocalIdx, SING_VOCAL_STEPS } from "../lib/singmode";
+import { isSingMode, setSingMode, singVocalIdx, setSingVocalIdx, syncSingMode, SING_VOCAL_STEPS } from "../lib/singmode";
 import { busForStem, type BusName } from "../lib/mixRouting";
 import { loadSettings, MIX_MODE_VALUES } from "../lib/settings";
 import { prefFromChordText, spellPc, keyAccidentalPref } from "../lib/chordDetect";
@@ -351,6 +351,7 @@ export default function KaraokePage() {
   useEffect(() => {
     setSingModeState(isSingMode());
     setSingVocalIdxState(singVocalIdx());
+    syncSingMode(); // 셸과 상태 동기화 — 앱 재시작 후 전체화면 복원
     const onMode = () => setSingModeState(isSingMode());
     const onVocal = () => setSingVocalIdxState(singVocalIdx());
     window.addEventListener("pm-sing-mode", onMode);
@@ -813,8 +814,10 @@ export default function KaraokePage() {
   }, []);
 
   useEffect(() => {
-    const onWinResize = () =>
+    const onWinResize = () => {
+      if (isSingMode()) return; // Sing Mode: 콘텐츠가 레이아웃 높이를 조정하지 않음 (창 고정)
       setVideoH((h) => (h == null ? null : Math.min(h, Math.max(140, window.innerHeight - 220))));
+    };
     window.addEventListener("resize", onWinResize);
     return () => window.removeEventListener("resize", onWinResize);
   }, []);
@@ -3562,13 +3565,29 @@ export default function KaraokePage() {
           {lyrics && lyricsShow && lyricActiveIdx >= 0 ? (
             <div className="space-y-2">
               {lyricActiveIdx > 0 ? (
-                <div className="text-2xl text-zinc-500 truncate">{lyricLines[lyricActiveIdx - 1].text}</div>
+                <div
+                  className="text-2xl text-zinc-400 truncate"
+                  style={{ textShadow: "0 0 4px #000, 0 0 10px rgba(0,0,0,0.9)" }}
+                >
+                  {lyricLines[lyricActiveIdx - 1].text}
+                </div>
               ) : null}
-              <div className="text-5xl font-bold text-white break-keep drop-shadow-[0_2px_12px_rgba(0,0,0,0.9)]">
+              <div
+                className="text-5xl font-bold text-white break-keep"
+                style={{
+                  textShadow:
+                    "-2px -2px 0 #000, 2px -2px 0 #000, -2px 2px 0 #000, 2px 2px 0 #000, -2px 0 0 #000, 2px 0 0 #000, 0 -2px 0 #000, 0 2px 0 #000, 0 4px 16px rgba(0,0,0,0.8)",
+                }}
+              >
                 {lyricLines[lyricActiveIdx].text}
               </div>
               {lyricActiveIdx + 1 < lyricLines.length ? (
-                <div className="text-2xl text-zinc-300 truncate">{lyricLines[lyricActiveIdx + 1].text}</div>
+                <div
+                  className="text-2xl text-zinc-300 truncate"
+                  style={{ textShadow: "0 0 4px #000, 0 0 10px rgba(0,0,0,0.9)" }}
+                >
+                  {lyricLines[lyricActiveIdx + 1].text}
+                </div>
               ) : null}
             </div>
           ) : null}
