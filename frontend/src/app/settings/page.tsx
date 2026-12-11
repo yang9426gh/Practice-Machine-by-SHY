@@ -318,7 +318,7 @@ function DataDirCard() {
         <input
           value={path}
           onChange={(e) => setPath(e.target.value)}
-          placeholder={typeof navigator !== "undefined" && /Win/i.test(navigator.platform) ? "C:\\Users\\<사용자>\\AppData\\Local\\PM\\Practice Machine Data" : "/Volumes/Pegasus R6/Practice Machine Data"}
+          placeholder={typeof navigator !== "undefined" && /Win/i.test(navigator.platform) ? "C:\\Users\\<사용자>\\AppData\\Local\\PM\\Practice Machine Data" : "~/Practice Machine Data"}
           disabled={phase !== 'idle'}
           className="flex-1 px-3 py-2 rounded-lg border border-zinc-700 text-sm bg-zinc-950 text-zinc-200 font-mono disabled:opacity-40"
           aria-label="새 저장 경로"
