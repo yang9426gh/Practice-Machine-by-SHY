@@ -445,6 +445,9 @@ export default function KaraokePage() {
     const ctx = audioCtxRef.current;
     const m = masterGainRef.current;
     if (!ctx || !m) return;
+    // 닫힌/다른 컨텍스트 소속 노드 폐기 — connect 시 "different audio context" 방지
+    if (pitchNodeRef.current && pitchNodeRef.current.context !== ctx) pitchNodeRef.current = null;
+    if (scriptPitchRef.current && scriptPitchRef.current.context !== ctx) scriptPitchRef.current = null;
     try {
       m.disconnect();
     } catch {}
@@ -1509,6 +1512,13 @@ export default function KaraokePage() {
     buffersRef.current = {};
     stemGainsRef.current = {};
 
+    // 피치시프트 노드들도 닫힌 ctx 소속 — 반드시 폐기해야 다음 로드에서
+    // "different audio context" connect 실패가 발생하지 않음
+    scriptPitchRef.current = null;
+    pitchNodeRef.current = null;
+    pitchStateRef.current = null;
+    workletLoadingRef.current = false;
+
     offsetRef.current = 0;
     startedAtRef.current = 0;
     setAudioReady(false);
@@ -2051,7 +2061,15 @@ export default function KaraokePage() {
         return;
       }
 
-      const ac = getAudioCtx();
+      let ac: AudioContext;
+      try {
+        ac = getAudioCtx();
+      } catch (e: any) {
+        setStemLoad((prev) => ({ ...prev }));
+        toast("오디오 초기화 실패: " + String(e?.message || e), 4000);
+        (window as any).__pmDebug = { ...(window as any).__pmDebug, audioInitError: String(e?.message || e) };
+        return;
+      }
       const abort = new AbortController();
       loadAbortRef.current = abort;
 
