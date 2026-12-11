@@ -367,14 +367,14 @@ def separate_stems(
     cmd = base_cmd + ["--device", "mps", input_file]
     print(f"[*] Demucs cmd (try mps): {' '.join(cmd)}")
 
-    # demucs가 저장 시 시스템 ffmpeg을 PATH에서 호출하므로, 번들 ffmpeg 경로를
-    # 서브프로세스 env의 PATH 앞에 물려준다 (클린 Windows: 시스템 ffmpeg 없음 — 실측 버그)
+    # demucs가 저장 시 시스템 ffmpeg을 PATH에서 호출하므로, `ffmpeg` 이름으로
+    # 호출 가능한 shim 디렉토리를 PATH 앞에 물려준다
+    # (클린 Windows: 시스템 ffmpeg 없음 + imageio 바이너리는 버전명 파일이라
+    #  dirname 주입만으로는 부족 — 실측 버그 2026-12-10)
     demucs_env = os.environ.copy()
     try:
-        from ffmpeg_locate import ffmpeg_bin
-        ff_dir = os.path.dirname(ffmpeg_bin())
-        if ff_dir:
-            demucs_env["PATH"] = ff_dir + os.pathsep + demucs_env.get("PATH", "")
+        from ffmpeg_locate import ffmpeg_shim_dir
+        demucs_env["PATH"] = ffmpeg_shim_dir() + os.pathsep + demucs_env.get("PATH", "")
     except Exception:
         pass
 
