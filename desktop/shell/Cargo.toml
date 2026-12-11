@@ -1,0 +1,18 @@
+[package]
+name = "practice-machine-shell"
+version = "1.7.4"
+description = "Practice Machine by SHY — standalone shell"
+edition = "2021"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+ureq = { version = "2", features = ["json"] }
+
+[profile.release]
+strip = true
+lto = true
