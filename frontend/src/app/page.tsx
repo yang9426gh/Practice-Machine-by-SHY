@@ -396,8 +396,12 @@ export default function KaraokePage() {
   }, [singMode]);
 
   // Sing Mode에서 보컬 레벨 적용 — 곡 로드 시에도 같은 레벨 유지
+  // master 믹스 모드에서는 stemVolumes.vocals가 실제 게인 경로이므로 양쪽 모두 설정
   useEffect(() => {
-    if (singMode) setVocalsVol(SING_VOCAL_STEPS[singVocalIdxS]);
+    if (!singMode) return;
+    const lvl = SING_VOCAL_STEPS[singVocalIdxS];
+    setVocalsVol(lvl);
+    setStemVolumes((v) => ({ ...v, vocals: lvl }));
   }, [singMode, singVocalIdxS, videoUrl]);
 
   // ---- Sing 키: 상태 동기화 + 워크렛 ratio 적용 + 마스터 배선 ----

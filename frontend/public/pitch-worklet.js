@@ -55,14 +55,24 @@ class PMPitchShift extends AudioWorkletProcessor {
           // 바이패스 — 원음 그대로 (추가 지연 없음)
           output[ch][i] = s;
         } else {
-          // 지연선 피치시프트: 읽기 지연이 시간에 따라 선형 이동하며 두 탭을 크로스페이드
+          // 지연선 피치시프트: 읽기 지연이 시간에 따라 선형 이동, 두 탭 크로스페이드
+          // 정수 스냅(반올림) 대신 선형 보간 — 스냅은 샘플 점프 → 클릭 노이즈 유발
           const d1 = (((1 - r) * this.t) % W + W) % W;
           const d2 = (d1 + half) % W;
           const w1 = Math.sin(Math.PI * d1 / W);
           const w2 = Math.sin(Math.PI * d2 / W);
-          const i1 = (wi - Math.round(d1) - W + this.B) & mask;
-          const i2 = (wi - Math.round(d2) - W + this.B) & mask;
-          output[ch][i] = w1 * buf[i1] + w2 * buf[i2];
+
+          const p1 = wi - d1 - W + this.B;
+          const i1 = Math.floor(p1);
+          const f1 = p1 - i1;
+          const s1 = buf[i1 & mask] * (1 - f1) + buf[(i1 + 1) & mask] * f1;
+
+          const p2 = wi - d2 - W + this.B;
+          const i2 = Math.floor(p2);
+          const f2 = p2 - i2;
+          const s2 = buf[i2 & mask] * (1 - f2) + buf[(i2 + 1) & mask] * f2;
+
+          output[ch][i] = w1 * s1 + w2 * s2;
         }
       }
 
