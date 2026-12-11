@@ -59,6 +59,76 @@ type DataDirResp = {
   default_dir: string;
 };
 
+type AccelResp = {
+  supported: boolean;
+  device: string | null;
+  label: string;
+  enabled: boolean;
+};
+
+function AccelerationCard() {
+  const [info, setInfo] = useState<AccelResp | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState('');
+
+  useEffect(() => {
+    fetch('/settings/acceleration', { cache: 'no-store' })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d: AccelResp | null) => {
+        if (d) setInfo(d);
+      })
+      .catch(() => {});
+  }, []);
+
+  const toggle = async () => {
+    if (!info || busy) return;
+    setBusy(true);
+    setMsg('');
+    try {
+      const r = await fetch('/settings/acceleration', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ enabled: !info.enabled }),
+      });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(d.detail || '저장 실패');
+      setInfo({ ...info, enabled: !info.enabled });
+    } catch (e) {
+      setMsg(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const unsupported = info !== null && !info.supported;
+  const checked = info?.enabled ?? false;
+
+  return (
+    <div className="rounded-xl border border-zinc-800 bg-zinc-950/60 p-5 space-y-2">
+      <div className="text-sm font-semibold text-zinc-200">GPU 가속 (Acceleration)</div>
+      <p className="text-xs text-zinc-500 leading-relaxed">
+        스텝 분리(Demucs)를 GPU로 실행해 속도를 크게 높입니다. NVIDIA CUDA 또는 Apple Silicon(MPS)이 있는 기기에서 사용할 수 있어요.
+      </p>
+      <label className={`flex items-center gap-3 pt-1 ${unsupported || busy ? 'opacity-50' : ''}`}>
+        <input
+          type="checkbox"
+          checked={checked}
+          onChange={toggle}
+          disabled={unsupported || busy || info === null}
+          className="w-4 h-4 accent-emerald-500"
+        />
+        <span className="text-sm text-zinc-300">
+          GPU 가속 사용{info ? <span className="text-zinc-500"> — {info.label}</span> : null}
+        </span>
+      </label>
+      {unsupported && (
+        <p className="text-xs text-zinc-500">이 기기에서 지원하지 않는 기능입니다</p>
+      )}
+      {msg && <p className="text-xs text-red-400">{msg}</p>}
+    </div>
+  );
+}
+
 function DataDirCard() {
   const [info, setInfo] = useState<DataDirResp | null>(null);
   const [path, setPath] = useState('');
@@ -356,6 +426,7 @@ export default function SettingsPage() {
 
         <UpdateCard />
 
+        <AccelerationCard />
         <DataDirCard />
 
         <div className="rounded-xl border border-zinc-800 bg-zinc-950/60 p-5 space-y-4">

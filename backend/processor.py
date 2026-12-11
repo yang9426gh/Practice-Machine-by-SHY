@@ -363,9 +363,23 @@ def separate_stems(
         output_dir,
     ]
 
-        # Try Apple Silicon acceleration (MPS) first; if it fails, fall back to CPU.
-    cmd = base_cmd + ["--device", "mps", input_file]
-    print(f"[*] Demucs cmd (try mps): {' '.join(cmd)}")
+    # 첫 시도 디바이스 결정: 설정(HOLY_DEMUCS_DEVICE)이 cpu면 CPU 직행,
+    # auto면 GPU(cuda/mps) 시도 후 CPU 폴백 (Windows torch엔 MPS 없어 즉시 실패가 정상)
+    from acceleration import detect_gpu, demucs_device_pref
+
+    if demucs_device_pref() == "cpu":
+        cmd = base_cmd + [input_file]
+        print("[*] GPU 가속 꺼짐 — CPU로 직행")
+    else:
+        g = detect_gpu()
+        if g["device"] == "cuda":
+            cmd = base_cmd + ["--device", "cuda", input_file]
+            print(f"[*] Demucs cmd (try cuda): {' '.join(cmd)}")
+        elif g["device"] == "mps":
+            print(f"[*] Demucs cmd (try mps): {' '.join(cmd)}")
+        else:
+            cmd = base_cmd + [input_file]
+            print("[*] 사용 가능 GPU 없음 — CPU로 직행")
 
     # demucs가 저장 시 시스템 ffmpeg을 PATH에서 호출하므로, `ffmpeg` 이름으로
     # 호출 가능한 shim 디렉토리를 PATH 앞에 물려준다

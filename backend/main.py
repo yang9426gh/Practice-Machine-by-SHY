@@ -1967,6 +1967,36 @@ def settings_data_dir_get():
     }
 
 
+# ---------- GPU 가속 (Settings 체크박스) ----------
+@app.get("/settings/acceleration")
+def settings_acceleration_get():
+    try:
+        from acceleration import acceleration_status
+
+        return acceleration_status()
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+class AccelerationIn(BaseModel):
+    enabled: bool
+
+
+@app.post("/settings/acceleration")
+def settings_acceleration_set(payload: AccelerationIn):
+    try:
+        from acceleration import set_acceleration
+
+        result = set_acceleration(payload.enabled)
+        if result.get("reason") == "unsupported":
+            raise HTTPException(status_code=400, detail="이 기기에서 지원하지 않는 기능입니다")
+        return result
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
 class DataDirIn(BaseModel):
     path: str
     move: bool = True
