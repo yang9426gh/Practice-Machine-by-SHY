@@ -6,7 +6,7 @@ set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")"
 ROOT="$(pwd)"
 OUT="$ROOT/dist"
-VERSION=$(grep -E '^VERSION="' build_package.sh | cut -d'"' -f2)
+VERSION="$(python3 -c "import json; print(json.load(open('frontend/package.json'))['version'])")"
 APPNAME="Practice Machine by SHY"
 STAGE="$OUT/win-stage"
 
