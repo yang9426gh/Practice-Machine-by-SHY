@@ -156,8 +156,9 @@ source venv/bin/activate
 if ! python -c "import fastapi, demucs" >/dev/null 2>&1; then
   echo "의존성 설치 시작 (최초 1회, 몇 분 소요)..."
   pip install --quiet --upgrade pip wheel
-  if ! pip install --quiet -r requirements.txt; then
-    dialog "의존성 설치 실패 — 인터넷 연결 확인 후 다시 시도해주세요."
+  if ! pip install -r requirements.txt > "$ROOT/install_error.log" 2>&1; then
+    tail -15 "$ROOT/install_error.log" > "$ROOT/install_error_tail.txt" 2>/dev/null || true
+    dialog "의존성 설치 실패 — 자세한 원인은 install_error_tail.txt를 개발자에게 전달해주세요."
     exit 1
   fi
   say "설치 완료!"
