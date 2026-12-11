@@ -148,6 +148,15 @@ fi
 
 # ---------- 4) 의존성 설치 (최초 1회) ----------
 cd "$ROOT/backend"
+# venv가 너무 새 파이썬(3.14+)이면 demucs 의존성(sphn 등) 휠이 없어 설치 실패
+# (SHY14MBP 3.15.2 실패 실측) → 허용 범위(3.10~3.13) 밖이면 폐기 후 $PY로 재생성
+if [ -x venv/bin/python ]; then
+  VMIN="$(venv/bin/python -c 'import sys; print(sys.version_info[1])' 2>/dev/null || echo 0)"
+  if [ "$VMIN" -ge 14 ] 2>/dev/null; then
+    echo "venv python 3.$VMIN 은 미지원 — 3.12 런타임으로 재생성합니다"
+    rm -rf venv
+  fi
+fi
 if [ ! -x venv/bin/python ]; then
   say "최초 설치 중... 몇 분 걸려요"
   "$PY" -m venv venv || { dialog "venv 생성 실패"; exit 1; }
