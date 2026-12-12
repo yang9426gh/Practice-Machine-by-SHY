@@ -388,6 +388,7 @@ export default function KaraokePage() {
   }, []);
 
   type ModeSnapshot = {
+    videoId: string;
     mixMode: MixMode;
     vocalsVol: number;
     instrumentsVol: number;
@@ -414,6 +415,7 @@ export default function KaraokePage() {
     if (singMode) {
       // ---- 진입: original 모드 파라미터 스냅샷 저장 → sing 슬롯 복원 ----
       const snapO: ModeSnapshot = {
+        videoId,
         mixMode, vocalsVol, instrumentsVol, focusVol, otherInstVol,
         stemVolumes, masterVolume, semitones, keyAdj,
       };
@@ -448,7 +450,8 @@ export default function KaraokePage() {
       };
       saveModeSnapshot("pm_snap_sing", snapS);
       const snapO = loadModeSnapshot("pm_snap_original");
-      if (snapO) {
+      const sameSong = !!snapO && snapO.videoId === videoId;
+      if (snapO && sameSong) {
         setMixMode(snapO.mixMode);
         setVocalsVol(snapO.vocalsVol);
         setInstrumentsVol(snapO.instrumentsVol);
@@ -464,8 +467,20 @@ export default function KaraokePage() {
         }
         setSemitones(snapO.semitones);
       } else {
-        // 첫 진입 — 원키 복원만
-        if (taskId && semitones !== 0) {
+        // ---- 싱 모드에서 새로 로드된 곡: original 모드 "처음 로드" 기본 상태로 복원 ----
+        const dv = loadSettings().defaultMixMode;
+        setMixMode(
+          dv === "vocal" ? { kind: "vocal" } : dv === "master" ? { kind: "master" } : { kind: "instrument", instrument: dv },
+        );
+        setVocalsVol(100);
+        setInstrumentsVol(100);
+        setFocusVol(100);
+        setOtherInstVol(100);
+        setStemVolumes({});
+        setMasterVolume(100);
+        setKeyAdj(0);
+        // 싱에서 키를 변경했으면 원본 스텝으로 복원
+        if (taskId && appliedKeyRef.current !== null && appliedKeyRef.current !== 0) {
           void (async () => { try { await applyTranspose(0); } catch {} })();
         }
         setSemitones(0);
