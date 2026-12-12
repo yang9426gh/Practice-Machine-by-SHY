@@ -3122,6 +3122,21 @@ export default function KaraokePage() {
               style={{ transform: "translateZ(0)", willChange: "transform" }}
               playsInline
               muted
+              onLoadedData={(e) => {
+                try { fetch("/client-log", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ kind: "video", msg: `loadedData readyState=${e.currentTarget.readyState} t=${e.currentTarget.currentTime}`, url: location.href, ts: new Date().toISOString() }) }).catch(() => {}); } catch {}
+              }}
+              onCanPlay={(e) => {
+                try { fetch("/client-log", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ kind: "video", msg: `canPlay readyState=${e.currentTarget.readyState}`, url: location.href, ts: new Date().toISOString() }) }).catch(() => {}); } catch {}
+              }}
+              onPlaying={(e) => {
+                try { fetch("/client-log", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ kind: "video", msg: `PLAYING t=${e.currentTarget.currentTime} paused=${e.currentTarget.paused} w=${e.currentTarget.videoWidth}`, url: location.href, ts: new Date().toISOString() }) }).catch(() => {}); } catch {}
+              }}
+              onError={(e) => {
+                try { const el = e.currentTarget; fetch("/client-log", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ kind: "video", msg: `ERROR code=${el.error?.code} ${el.error?.message} src=${el.currentSrc}`, url: location.href, ts: new Date().toISOString() }) }).catch(() => {}); } catch {}
+              }}
+              onStalled={() => {
+                try { fetch("/client-log", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ kind: "video", msg: "stalled", url: location.href, ts: new Date().toISOString() }) }).catch(() => {}); } catch {}
+              }}
               onLoadedMetadata={() => {
                 // WebView2: 첫 메타데이터 후 리페인트 강제 — 리사이즈 전까지 영상이 안 그려지는 케이스 (실측)
                 setTimeout(() => window.dispatchEvent(new Event("resize")), 60);
