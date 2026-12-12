@@ -23,3 +23,10 @@ logs/
 backend/run.log
 backend/run.pid
 dist/
+backend/run.err
+backend/run.pid
+backend/bin/
+shell_log.txt
+backend/update_status.json
+backend/client_errors.log 2>/dev/null
+backend/data/client_errors.log
