@@ -350,8 +350,8 @@ export default function KaraokePage() {
   // ---- Sing Mode 실시간 키 (AudioWorklet 피치시프트 — 마스터 단) ----
   const [singKey, setSingKeyState] = useState(0);
   const [keyKnown, setKeyKnown] = useState(false);
-  // 서버(rubberband) 트랜스폼이 완료된 절대 세미톤 — singKey와 같아지면 실시간 시프터는 bypass
-  const [serverSemi, setServerSemi] = useState(0);
+  // full rubberband 방식: 실시간 시프터 미사용 — 키는 서버 rubberband 트랜스폼만으로 적용
+  const appliedKeyRef = useRef<number | null>(null);
   const pitchNodeRef = useRef<AudioWorkletNode | null>(null);
   const workletLoadingRef = useRef(false);
   const singModeRef = useRef(false);
@@ -438,22 +438,18 @@ export default function KaraokePage() {
     return () => window.removeEventListener("pm-sing-key", h);
   }, []);
 
+  // full rubberband: 키는 서버 rubberband 트랜스폼만으로 적용 — 실시간 시프터는 항상 bypass(ratio 1)
   useEffect(() => {
-    singKeyRef.current = singKey;
-    // 하이브리드: 실시간 ratio = 사용자 키 − 서버가 이미 적용한 키
-    // (서버 트랜스폼이 완료되면 차이가 0 → 실시간 시프터 bypass → rubberband 고품질 그대로)
-    const ratio = Math.pow(2, (singKey - serverSemi) / 12);
-    pitchRatioRef.current = ratio;
+    pitchRatioRef.current = 1;
     const node = pitchNodeRef.current;
     if (node) {
       const p = node.parameters.get("ratio");
-      if (p) p.value = ratio;
+      if (p) p.value = 1;
     }
-    (window as any).__pmDebug = { ...(window as any).__pmDebug, ratio, key: singKey, serverSemi };
-  }, [singKey, serverSemi, audioReady, singMode]);
+    (window as any).__pmDebug = { ...(window as any).__pmDebug, ratio: 1, key: singKey };
+  }, [singKey, audioReady, singMode]);
 
   // 하이브리드: 키 변경 후 1.5초 정지하면 서버 rubberband 트랜스폼을 백그라운드로 실행,
-  // 완료되면 현재 위치에서 자동 스왑 (실패 시 실시간 시프터로 계속 — 재시도 루프 방지 위해 serverSemi 갱신)
   // ★ transposing 선언(1788행) 이후에 배치해야 함 — 이 위에 두면 TS 에러로 빌드 실패했었음
 
 
@@ -634,7 +630,6 @@ export default function KaraokePage() {
           over50: gaps.filter((x) => x > 50).length,
           over100: gaps.filter((x) => x > 100).length,
           wired: (window as any).__pmDebug?.wired,
-          serverSemi,
           ua: navigator.userAgent.slice(0, 80),
         }),
       };
@@ -1768,29 +1763,23 @@ export default function KaraokePage() {
   const [semitonesPending, setSemitonesPending] = useState(0);
   const [transposing, setTransposing] = useState(false);
 
-  // 하이브리드: 키 변경 후 1.5초 정지하면 서버 rubberband 트랜스폼을 백그라운드로 실행,
-  // 완료되면 현재 위치에서 자동 스왑 (실패 시 실시간 시프터로 계속 — 재시도 루프 방지 위해 serverSemi 갱신)
+  // full rubberband: 키 변경(debounce 0.8s) → 서버 rubberband 트랜스폼 실행 (캐시 시 즉시)
   useEffect(() => {
     if (!singMode || !videoUrl || !audioReady) return;
     if (transposing) return;
-    if (singKey === serverSemi) return;
     if (!taskId) return;
+    if (appliedKeyRef.current === singKey) return;
+    if (singKey === 0 && appliedKeyRef.current === null) {
+      appliedKeyRef.current = 0; // 원키 — 트랜스폼 불필요
+      return;
+    }
     const t = setTimeout(() => {
-      void (async () => {
-        try {
-          await applyTranspose(singKey);
-        } catch {}
-        setServerSemi(singKey);
-      })();
-    }, 1500);
+      appliedKeyRef.current = singKey;
+      void applyTranspose(singKey);
+    }, 800);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [singKey, serverSemi, videoUrl, audioReady, transposing, singMode, taskId]);
-
-  // 새 곡 로드 시 서버 트랜스폼 상태 리셋
-  useEffect(() => {
-    setServerSemi(0);
-  }, [videoUrl]);
+  }, [singKey, videoUrl, audioReady, transposing, singMode, taskId]);
   const [transposePct, setTransposePct] = useState<number>(0);
   // 트랜스포즈 후 이어듣기용 — 마지막 위치/재생 상태 (로드 완료 시 소비 후 초기화)
   const transposeResumeRef = useRef<{ pos: number; wasPlaying: boolean } | null>(null);
@@ -2356,6 +2345,7 @@ export default function KaraokePage() {
     setVideoId(id);
     // Sing Mode: 곡 로드 시 키를 원키로 리셋 (누적되어 ±6 고정되는 것 방지) — 동기 실행으로 확정
     if (singModeRef.current && singKeySemi() !== 0) setSingKeySemi(0);
+    appliedKeyRef.current = null;
     setStems({});
     setStemOrder([]);
     setStemVolumes({});
@@ -3973,19 +3963,25 @@ export default function KaraokePage() {
     </main>
     {singMode ? (
       <div className="fixed inset-0 z-[100] pointer-events-none">
-        {/* 정중앙 — 스텝 로딩/디코딩 진행률 (ready 전까지 대형 표시) */}
-        {videoUrl && !audioReady ? (
+        {/* 정중앙 — 스텝 로딩/디코딩/키 적용 진행률 (준비 전까지 대형 표시) */}
+        {videoUrl && (!audioReady || transposing) ? (
           <div className="absolute inset-0 flex items-center justify-center">
             <div className="rounded-3xl border border-zinc-800 bg-black/70 backdrop-blur px-12 py-10 text-center pointer-events-none">
               <div className="relative w-36 h-36 mx-auto mb-5">
                 <div className="absolute inset-0 rounded-full border-[6px] border-zinc-800" />
                 <div className="absolute inset-0 rounded-full border-[6px] border-transparent border-t-amber-400 animate-spin" style={{ animationDuration: "1.2s" }} />
                 <div className="absolute inset-0 flex items-center justify-center text-4xl font-bold text-white">
-                  {audioLoadPercent != null ? `${audioLoadPercent}%` : "…"}
+                  {transposing && transposePct > 0 ? `${transposePct}%` : audioLoadPercent != null ? `${audioLoadPercent}%` : "…"}
                 </div>
               </div>
               <div className="text-lg text-zinc-200 font-semibold">
-                {stage === "separating" ? "스텝 분리 중…" : stage === "downloading" || stage === "downloading_video" || stage === "downloading_audio" ? "다운로드 중…" : "디코딩 중…"}
+                {transposing
+                  ? `키 적용 중 (rubberband)…`
+                  : stage === "separating"
+                    ? "스텝 분리 중…"
+                    : stage === "downloading" || stage === "downloading_video" || stage === "downloading_audio"
+                      ? "다운로드 중…"
+                      : "디코딩 중…"}
               </div>
               <div className="text-sm text-zinc-500 mt-1">잠시만 기다려 주세요</div>
             </div>
@@ -4064,8 +4060,8 @@ export default function KaraokePage() {
                 {singKey === 0 ? "원키" : singKey > 0 ? `+${singKey}` : String(singKey)}
               </div>
               <div className="text-xs text-amber-300 font-semibold">{keyKnown ? shiftTonic(keyTonic, singKey) : ""}</div>
-              {singKey !== serverSemi ? (
-                <div className="text-[10px] text-zinc-400">고품질 적용 중…</div>
+              {transposing ? (
+                <div className="text-[10px] text-amber-300">rubberband {transposePct}%</div>
               ) : null}
             </div>
             <button
