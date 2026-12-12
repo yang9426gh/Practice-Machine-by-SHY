@@ -3119,6 +3119,7 @@ export default function KaraokePage() {
               ref={videoRef}
               src={videoUrl}
               className="absolute inset-0 w-full h-full object-contain bg-black"
+              style={{ transform: "translateZ(0)", willChange: "transform" }}
               playsInline
               muted
               onLoadedMetadata={() => {
