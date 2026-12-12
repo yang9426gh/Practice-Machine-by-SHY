@@ -249,14 +249,25 @@ fn main() {
                 thread::spawn(move || {
                     let mut last_raw: Option<bool> = None;
                     let mut applied: Option<bool> = None;
+                    let mut eval_logged = false;
+                    let mut poll_fail_logged = false;
                     loop {
                         thread::sleep(Duration::from_secs(2));
                         // 자기 웹뷰에 프로브 주입: localStorage의 싱 모드 값을 백엔드에 기록
-                        let _ = w2.eval(
+                        match w2.eval(
                             "(function(){try{var v=localStorage.getItem('pm_sing_mode')==='1'?1:0;fetch('/settings/sing-mode-shell?v='+v,{method:'POST'});}catch(e){}})();",
-                        );
+                        ) {
+                            Ok(_) => {
+                                if !eval_logged {
+                                    log("[probe] eval ok");
+                                    eval_logged = true;
+                                }
+                            }
+                            Err(e) => log(&format!("[probe] eval err: {e}")),
+                        }
                         match poll_sing_mode_shell() {
                             Some(on) => {
+                                poll_fail_logged = false;
                                 if Some(on) == last_raw && Some(on) != applied {
                                     let _ = w2.set_fullscreen(on);
                                     log(&format!("[sing] fullscreen -> {}", on));
@@ -266,6 +277,10 @@ fn main() {
                             }
                             None => {
                                 // 서버 무응답 — 창 상태 유지, 재확인 요구
+                                if !poll_fail_logged {
+                                    log("[probe] poll failed (backend unreachable?)");
+                                    poll_fail_logged = true;
+                                }
                                 last_raw = None;
                             }
                         }
