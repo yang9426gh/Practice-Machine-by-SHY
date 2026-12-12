@@ -19,11 +19,11 @@ class PMWsolaShift extends AudioWorkletProcessor {
     this.initialized = false;
     this.MIN_DELAY = 4096;
     this.MAX_DELAY = 12288;
-    this.SEEK = 512;
-    this.CORR_LEN = 256;
-    this.FADE = 128;
+    this.SEEK = 1024;                 // 스플라이스 탐색 범위 ±1024 (정밀도 ↑)
+    this.CORR_LEN = 512;              // 상관분석 길이
+    this.FADE = 256;                  // 스플라이스 크로스페이드 길이
     this.fadePos = -1;
-    this.fadeOldOffset = 0;         // fade 중: 옛 탭 = v + fadeOldOffset
+    this.fadeOldOffset = 0;           // fade 중: 옛 탭 = v + fadeOldOffset
   }
 
   process(inputs, outputs, params) {
@@ -108,7 +108,7 @@ class PMWsolaShift extends AudioWorkletProcessor {
 
     let bestDelta = 0;
     let bestErr = Infinity;
-    for (let delta = -S; delta <= S; delta += 4) {
+    for (let delta = -S; delta <= S; delta += 2) {
       let err = 0;
       const a0 = this.v;                  // 점프 전 재생 예정 파형 시작
       const b0 = this.v + jump + delta;   // 점프 후 파형 시작

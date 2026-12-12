@@ -2082,6 +2082,29 @@ def client_log(entry: dict = Body(...)):
     return {"ok": True}
 
 
+@app.post("/settings/sing-mode-shell")
+def settings_sing_mode_shell(request: Request, v: int = 0):
+    """standalone 셸 전용: 셸의 자기 웹뷰(localStorage)에서 프로브한 싱 모드 상태 기록.
+    같은 머신의 다른 브라우저 탭이 이 값을 덮어쓰지 않도록 별도 파일 사용."""
+    try:
+        host = request.client.host if request.client else ""
+        if host in ("127.0.0.1", "localhost", "::1"):
+            with open(os.path.join(DATA_DIR, "sing_mode_shell.json"), "w", encoding="utf-8") as f:
+                json.dump({"on": bool(v)}, f)
+    except Exception:
+        pass
+    return {"ok": True}
+
+
+@app.get("/settings/sing-mode-shell")
+def settings_sing_mode_shell_get():
+    try:
+        with open(os.path.join(DATA_DIR, "sing_mode_shell.json"), "r", encoding="utf-8") as f:
+            return {"on": bool(json.load(f).get("on", False))}
+    except Exception:
+        return {"on": False}
+
+
 @app.post("/settings/sing-mode")
 def settings_sing_mode_set(request: Request, on: bool = Body(..., embed=True)):
     """Sing Mode 상태 저장. 셸 전체화면은 '로컬(127.0.0.1) 클라이언트'의 상태만 따름 —

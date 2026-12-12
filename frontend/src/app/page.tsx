@@ -357,7 +357,7 @@ export default function KaraokePage() {
   // AudioWorklet 비가용(비보안 컨텍스트 등) 환경용 폴백 — ScriptProcessor 동일 DSP
   const scriptPitchRef = useRef<ScriptProcessorNode | null>(null);
   const pitchRatioRef = useRef(1);
-  const pitchStateRef = useRef<{ bufs: Float32Array[]; writeIdx: number; phase: number } | null>(null);
+  const pitchStateRef = useRef<{ bufs: Float32Array[]; writeIdx: number; v: number; initialized: boolean; fadePos: number; fadeOldOffset: number } | null>(null);
   useEffect(() => {
     singModeRef.current = singMode;
   }, [singMode]);
@@ -503,7 +503,7 @@ export default function KaraokePage() {
 
   function processPitchBlock(inCh: Float32Array[], outCh: Float32Array[], ratio: number) {
     const B = 32768;
-    const MIN_DELAY = 4096, MAX_DELAY = 12288, SEEK = 512, CORR_LEN = 256, FADE = 128;
+    const MIN_DELAY = 4096, MAX_DELAY = 12288, SEEK = 1024, CORR_LEN = 512, FADE = 256;
     if (!pitchStateRef.current)
       pitchStateRef.current = { bufs: [], writeIdx: 0, v: 0, initialized: false, fadePos: -1, fadeOldOffset: 0 };
     const st = pitchStateRef.current;
@@ -530,7 +530,7 @@ export default function KaraokePage() {
           const jump = delay - target;
           let bestDelta = 0, bestErr = Infinity;
           // 스플라이스 정렬은 ch0 기준 — 양채널 동일 점프로 스테레오 이미지 보존
-          for (let delta = -SEEK; delta <= SEEK; delta += 4) {
+          for (let delta = -SEEK; delta <= SEEK; delta += 2) {
             let err = 0;
             const a0 = st.v, b0 = st.v + jump + delta;
             for (let k = 0; k < CORR_LEN; k += 2) {
