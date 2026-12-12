@@ -445,6 +445,7 @@ export default function KaraokePage() {
       document.body.style.overflow = "";
       if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
       const snapS: ModeSnapshot = {
+        videoId,
         mixMode, vocalsVol, instrumentsVol, focusVol, otherInstVol,
         stemVolumes, masterVolume, semitones: singKey, keyAdj: 0,
       };
