@@ -183,11 +183,22 @@ fn main() {
             eprintln!("[shell] 백엔드 응답 없음 — 재기동");
             if let Some(mut old) = handle.child.lock().unwrap().take() {
                 let _ = old.kill();
+                let _ = old.wait(); // 좀비 방지
             }
             if let Some(ch) = spawn_backend(&root2, &py2) {
                 *handle.child.lock().unwrap() = Some(ch);
             }
             let _ = wait_healthy(30);
+            // 재시작 대기 동안 유저가 창을 닫았다면 방금 띄운 백엔드를 즉시 정리 (orphan 방지)
+            if handle.user_stop.load(Ordering::SeqCst) {
+                if let Some(mut ch) = handle.child.lock().unwrap().take() {
+                    let _ = ch.kill();
+                    let _ = ch.wait();
+                }
+                handle.restarting.store(false, Ordering::SeqCst);
+                eprintln!("[shell] 유저 종료 요청 감지 — 재기동 중단");
+                break;
+            }
             handle.restarting.store(false, Ordering::SeqCst);
         });
     }
@@ -236,6 +247,7 @@ fn main() {
                     h_exit.user_stop.store(true, Ordering::SeqCst);
                     if let Some(mut ch) = h_exit.child.lock().unwrap().take() {
                         let _ = ch.kill();
+                        let _ = ch.wait(); // 좀비 방지
                     }
                 }
             });

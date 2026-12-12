@@ -995,6 +995,12 @@ async def presets(limit: int = 100, sort: str = "recent"):
 
     out = []
 
+    # oEmbed 실패 쿨다운 — 오프라인/느린 네트워크에서 매 폴링마다 10s 타임아웃 재시도로 /presets가 멈추는 것 방지
+    global _oembed_fail_cooldown
+    if "_oembed_fail_cooldown" not in globals():
+        _oembed_fail_cooldown = {}
+    _OE_COOLDOWN = 600.0
+
     async def fetch_oembed(vid: str):
         try:
             import aiohttp
@@ -1019,7 +1025,11 @@ async def presets(limit: int = 100, sort: str = "recent"):
 
         # Fill missing title/thumbnail via YouTube oEmbed (best-effort), and persist to DB.
         if vid and (not it.get("title") or not it.get("thumbnail_url")):
-            oe = await fetch_oembed(str(vid))
+            last_fail = _oembed_fail_cooldown.get(str(vid))
+            if last_fail is not None and time.time() - last_fail < _OE_COOLDOWN:
+                oe = None  # 최근 실패 — 이번 폴링에서는 재시도하지 않음
+            else:
+                oe = await fetch_oembed(str(vid))
             if oe:
                 new_title = (oe.get("title") or "").strip() or None
                 new_thumb = (oe.get("thumbnail_url") or "").strip() or None
@@ -1044,6 +1054,9 @@ async def presets(limit: int = 100, sort: str = "recent"):
                     )
                 except Exception:
                     pass
+            else:
+                # 실패 기록 — 10분간 재시도 안 함
+                _oembed_fail_cooldown[str(vid)] = time.time()
 
         tid = hashlib.sha1(str(vid).encode("utf-8")).hexdigest()[:16] if vid else None
         video_path = os.path.join(DATA_DIR, str(tid), "video.mp4") if tid else ""
@@ -1273,7 +1286,8 @@ async def export_mix(task_id: str, payload: dict = Body(default={})):  # noqa: B
         from export_mix import mixdown_to_mp3
 
         # 인코딩은 스레드풀로(이벤트 루프 보호) + 임시파일 원자 교체(동시요청·중단 대비)
-        tmp_mp3 = f"{out_mp3}.tmp{os.getpid()}"
+        import uuid as _uuid
+        tmp_mp3 = f"{out_mp3}.tmp{os.getpid()}-{_uuid.uuid4().hex[:8]}"
         try:
             await run_in_threadpool(mixdown_to_mp3, stems, gains, tmp_mp3)
             os.replace(tmp_mp3, out_mp3)
@@ -1679,8 +1693,6 @@ def ensure_transposed(task_id: str, semitones: int):
                 "-i",
                 src,
                 "-vn",
-                "-ac",
-                "1",
                 "-ar",
                 "44100",
                 "-af",
@@ -2008,20 +2020,8 @@ except ImportError:  # 개발 환경에서 모듈 누락 시에도 서버 전체
 
 
 # ---------- 텔레메트리(옵트인) + 진단 내보내기 ----------
-@app.get("/update/status")
-def update_status_ep():
-    try:
-        from updater import set_update_status  # noqa: F401
-        import json as _json
+# /update/status는 파일 하단의 통합 핸들러 하나만 정의 (버전 + 업데이트 진행 상태 병합)
 
-        p = os.path.join(os.path.dirname(os.path.abspath(__file__)), "update_status.json")
-        try:
-            with open(p, encoding="utf-8") as f:
-                return _json.load(f)
-        except Exception:
-            return {"status": "idle", "detail": "", "ts": 0}
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
 
 
 # ---------- 저장 위치 폴더 선택기 (OS 네이티브 다이얼로그) ----------
@@ -2080,13 +2080,19 @@ def settings_sing_mode_get():
 
 @app.post("/client-log")
 def client_log(entry: dict = Body(...)):
-    """클라이언트(JS) 예외 로그 수집 — standalone/브라우저 어디서든."""
+    """클라이언트(JS) 예외 로그 수집 — standalone/브라우저 어디서든. 5MB 로테이션."""
     try:
+        log_path = os.path.join(DATA_DIR, "client_errors.log")
+        try:
+            if os.path.exists(log_path) and os.path.getsize(log_path) > 5 * 1024 * 1024:
+                os.replace(log_path, log_path + ".1")
+        except OSError:
+            pass
         line = json.dumps(
             {"ts": entry.get("ts", ""), "kind": entry.get("kind", ""), "msg": entry.get("msg", ""), "url": entry.get("url", "")},
             ensure_ascii=False,
         )
-        with open(os.path.join(DATA_DIR, "client_errors.log"), "a", encoding="utf-8") as f:
+        with open(log_path, "a", encoding="utf-8") as f:
             f.write(line + "\n")
     except Exception:
         pass
@@ -2235,6 +2241,14 @@ def settings_data_dir_set(payload: DataDirIn):
 def update_status():
     if _updater is None:
         raise HTTPException(status_code=501, detail="updater module missing")
+    # updater 진행 상태(update_status.json)를 같은 응답에 병합 — 구조: {status, detail, ts, version, configured, last_update}
+    prog: dict = {}
+    try:
+        p = os.path.join(os.path.dirname(os.path.abspath(__file__)), "update_status.json")
+        with open(p, encoding="utf-8") as f:
+            prog = json.load(f)
+    except Exception:
+        prog = {"status": "idle", "detail": "", "ts": 0}
     marker = None
     if os.path.exists(_updater.MARKER_PATH):
         try:
@@ -2244,6 +2258,7 @@ def update_status():
         except Exception:
             marker = None
     return {
+        **prog,
         "version": _updater.current_version(),
         "configured": "MANIFEST_FID_PLACEHOLDER" not in _updater.MANIFEST_URL,
         "last_update": marker,

@@ -435,8 +435,7 @@ export default function KaraokePage() {
       }
       // 오디오를 원본 스텝으로 복원 (normal transpose가 켜져 있으면 해제 — 싱 키는 서버 트랜스폼 기준)
       if (taskId && semitones !== 0) {
-        void (async () => { try { await applyTranspose(0); } catch {} })();
-        appliedKeyRef.current = 0;
+        void (async () => { try { await applyTranspose(0); } catch {} })(); // appliedKeyRef는 성공/실패 시 내부에서 정리
       } else {
         appliedKeyRef.current = null;
       }
@@ -713,10 +712,12 @@ export default function KaraokePage() {
   // Sing Library 모달(iframe)에서 곡 선택 메시지 수신 → 페이지 이동 없이 곡 로드
   useEffect(() => {
     const onMsg = async (e: MessageEvent) => {
+      if (e.origin !== window.location.origin) return;
       const d = e.data as { type?: string; videoId?: string; url?: string } | null;
       if (!d || d.type !== "pm-sing-load") return;
-      setSingLibOpen(false);
       const url = d.url || `https://www.youtube.com/watch?v=${d.videoId}`;
+      if (!/^https:\/\/(www\.|m\.)?(youtube\.com|youtu\.be)\//.test(url)) return;
+      setSingLibOpen(false);
       try {
         await unloadAudio();
       } catch {}
@@ -1840,8 +1841,7 @@ export default function KaraokePage() {
       return;
     }
     const t = setTimeout(() => {
-      appliedKeyRef.current = singKey;
-      void applyTranspose(singKey);
+      void applyTranspose(singKey); // appliedKeyRef는 성공 시 applyTranspose 내부에서 확정
     }, 800);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1849,6 +1849,7 @@ export default function KaraokePage() {
   const [transposePct, setTransposePct] = useState<number>(0);
   // 트랜스포즈 후 이어듣기용 — 마지막 위치/재생 상태 (로드 완료 시 소비 후 초기화)
   const transposeResumeRef = useRef<{ pos: number; wasPlaying: boolean } | null>(null);
+  const transposingRef = useRef(false);
 
   const cacheKey = useMemo(() => {
     if (!videoId) return "";
@@ -1879,6 +1880,8 @@ export default function KaraokePage() {
   const applyTranspose = async (next: number) => {
     if (!taskId) return;
     if (status !== "completed") return;
+    if (transposingRef.current) return; // 재진입 가드 — 모드 전환과 debounce 동시 실행 방지
+    transposingRef.current = true;
 
     // 트랜스포즈 후 현재 위치에서 이어듣기 — 위치/재생 상태를 먼저 저장
     const resumePos = currentPosition();
@@ -1924,12 +1927,17 @@ export default function KaraokePage() {
       setSemitones(next);
       setKeyAdj(0); // transpose 우선권 — 표시 키 조절은 0/Capo 0으로 리셋 (표시 코드 = transpose만 적용된 상태)
       setTransposePct(100);
+      appliedKeyRef.current = next; // 성공 시에만 확정 — 실패 시 다음 이펙트 실행에서 재시도
     } catch (e: any) {
       toast(`Transpose failed: ${String(e?.message || e)}`);
       setSemitonesPending(semitones);
+      // 실패 롤백 — 이전 곡의 재생 위치 오염 방지 + 표시 키와 실제 음원 불일치 방지
+      transposeResumeRef.current = null;
+      appliedKeyRef.current = null;
     } finally {
       clearInterval(poll);
       setTransposing(false);
+      transposingRef.current = false;
     }
   };
 

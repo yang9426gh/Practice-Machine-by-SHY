@@ -47,7 +47,7 @@ else
   echo $! > "$ROOT/backend/run.pid"
   # 기동 확인
   for i in $(seq 1 20); do
-    if curl -s -o /dev/null "http://127.0.0.1:$PORT/"; then
+    if curl -sf -o /dev/null "http://127.0.0.1:$PORT/"; then
       echo "✅ 준비 완료 → http://localhost:$PORT (로그: $LOG, 종료: kill \$(cat backend/run.pid))"
       exit 0
     fi
