@@ -660,26 +660,7 @@ export default function KaraokePage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [singMode, audioReady]);
 
-  // 피치 엔진 상태 배지 (진단용 — 1초마다 갱신)
-  useEffect(() => {
-    if (!singMode) return;
-    const t = setInterval(() => {
-      const el = document.getElementById("pm-pitch-badge");
-      if (!el) return;
-      const d = (window as any).__pmDebug || {};
-      el.textContent = d.workletError
-        ? `pitch ERR: ${String(d.workletError).slice(0, 200)}`
-        : d.wired === "pitch"
-          ? `pitch engine: OK (wsola, ratio ${(d.ratio ?? 1).toFixed(3)})`
-          : d.wired === "pitch-sp"
-            ? `pitch engine: OK (fallback, ratio ${(d.ratio ?? 1).toFixed(3)})`
-            : d.worklet
-              ? `pitch engine: idle`
-              : `pitch engine: not loaded`;
-      el.style.color = d.wired === "pitch" ? "#4ade80" : "#f87171";
-    }, 1000);
-    return () => clearInterval(t);
-  }, [singMode]);
+  // (진단 배지는 제거 — 필요 시 window.__pmDebug로 확인 가능)
 
   // 오디오 스레드 지터 계측 — 재생 중 15초간 RAF 갭을 수집해 서버로 전송 (1회)
   useEffect(() => {
@@ -4231,12 +4212,11 @@ export default function KaraokePage() {
             Sing Mode 종료
           </button>
         </div>
-        {/* 좌상단 곡 제목 하단 — 피치 엔진 상태 배지 (진단용) */}
+        {/* 좌상단 곡 제목 */}
         <div className="absolute top-6 left-8 max-w-[40%] pointer-events-none">
           <div className="text-2xl font-bold text-white drop-shadow-[0_2px_10px_rgba(0,0,0,0.9)] truncate">
             {nowTitle || videoId}
           </div>
-          <div id="pm-pitch-badge" className="mt-2 text-xs font-mono text-zinc-400 drop-shadow-[0_1px_4px_rgba(0,0,0,0.9)]" />
           {/* 브라우저 모드: 페이지 이동으로 전체화면이 풀렸을 때 원탭 복원 */}
           {!fsActive ? (
             <button
