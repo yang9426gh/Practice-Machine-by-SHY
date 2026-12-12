@@ -350,6 +350,8 @@ export default function KaraokePage() {
   // ---- Sing Mode 실시간 키 (AudioWorklet 피치시프트 — 마스터 단) ----
   const [singKey, setSingKeyState] = useState(0);
   const [keyKnown, setKeyKnown] = useState(false);
+  // 서버(rubberband) 트랜스폼이 완료된 절대 세미톤 — singKey와 같아지면 실시간 시프터는 bypass
+  const [serverSemi, setServerSemi] = useState(0);
   const pitchNodeRef = useRef<AudioWorkletNode | null>(null);
   const workletLoadingRef = useRef(false);
   const singModeRef = useRef(false);
@@ -438,15 +440,41 @@ export default function KaraokePage() {
 
   useEffect(() => {
     singKeyRef.current = singKey;
-    const ratio = Math.pow(2, singKey / 12);
+    // 하이브리드: 실시간 ratio = 사용자 키 − 서버가 이미 적용한 키
+    // (서버 트랜스폼이 완료되면 차이가 0 → 실시간 시프터 bypass → rubberband 고품질 그대로)
+    const ratio = Math.pow(2, (singKey - serverSemi) / 12);
     pitchRatioRef.current = ratio;
     const node = pitchNodeRef.current;
     if (node) {
       const p = node.parameters.get("ratio");
       if (p) p.value = ratio;
     }
-    (window as any).__pmDebug = { ...(window as any).__pmDebug, ratio, key: singKey };
-  }, [singKey, audioReady, singMode]);
+    (window as any).__pmDebug = { ...(window as any).__pmDebug, ratio, key: singKey, serverSemi };
+  }, [singKey, serverSemi, audioReady, singMode]);
+
+  // 하이브리드: 키 변경 후 1.5초 정지하면 서버 rubberband 트랜스폼을 백그라운드로 실행,
+  // 완료되면 현재 위치에서 자동 스왑 (실패 시 실시간 시프터로 계속 — 재시도 루프 방지 위해 serverSemi 갱신)
+  useEffect(() => {
+    if (!singMode || !videoUrl || !audioReady) return;
+    if (transposing) return;
+    if (singKey === serverSemi) return;
+    if (!taskId) return;
+    const t = setTimeout(() => {
+      void (async () => {
+        try {
+          await applyTranspose(singKey);
+        } catch {}
+        setServerSemi(singKey);
+      })();
+    }, 1500);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [singKey, serverSemi, videoUrl, audioReady, transposing, singMode, taskId]);
+
+  // 새 곡 로드 시 서버 트랜스폼 상태 리셋
+  useEffect(() => {
+    setServerSemi(0);
+  }, [videoUrl]);
 
   function wireMasterOutput() {
     const ctx = audioCtxRef.current;
@@ -3985,6 +4013,9 @@ export default function KaraokePage() {
                 {singKey === 0 ? "원키" : singKey > 0 ? `+${singKey}` : String(singKey)}
               </div>
               <div className="text-xs text-amber-300 font-semibold">{keyKnown ? shiftTonic(keyTonic, singKey) : ""}</div>
+              {singKey !== serverSemi ? (
+                <div className="text-[10px] text-zinc-400">고품질 적용 중…</div>
+              ) : null}
             </div>
             <button
               onClick={() => setSingKeySemi(singKey + 1)}
