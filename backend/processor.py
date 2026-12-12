@@ -241,7 +241,8 @@ def download_youtube_video(
 
     print(f"[*] Downloading video from: {url}")
     fmt = (
-        f"bestvideo[height<={max_height}][ext=mp4]+bestaudio[ext=m4a]/"
+        f"bestvideo[vcodec^=avc1][height<={max_height}]+bestaudio[ext=m4a]/"
+        f"bestvideo[ext=mp4][height<={max_height}]+bestaudio[ext=m4a]/"
         f"best[height<={max_height}][ext=mp4]/best[height<={max_height}]"
     )
 
@@ -334,6 +335,26 @@ def download_youtube_video(
     if rc != 0:
         _cleanup_ytdlp_partials(output_path, "video")
         _raise_cmd_error(rc, cmd, "".join(log_buf))
+
+    # WKWebView(AVFoundation) 호환: H.264 강제 — VP9/AV1은 디코딩 불가(WKWebView 블랙 비디오, 실측)
+    try:
+        import re as _re
+        from ffmpeg_locate import ffmpeg_bin
+        ff = ffmpeg_bin()
+        probe = subprocess.run([ff, "-i", out], capture_output=True, text=True, timeout=30)
+        vm = _re.search(r"Video:\s+(\w+)", probe.stderr)
+        vcodec = (vm.group(1).lower() if vm else "")
+        if vcodec and vcodec not in ("h264", "avc"):
+            print(f"[*] video codec={vcodec} → H.264 재인코딩 (WKWebView 호환)")
+            tmp = out + ".h264.mp4"
+            subprocess.run(
+                [ff, "-y", "-i", out, "-c:v", "libx264", "-preset", "veryfast", "-crf", "20",
+                 "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", tmp],
+                check=True, capture_output=True, timeout=600,
+            )
+            os.replace(tmp, out)
+    except Exception as e:
+        print(f"[!] video codec check/convert failed (원본 유지): {e}")
 
     if progress_cb:
         progress_cb(100)
