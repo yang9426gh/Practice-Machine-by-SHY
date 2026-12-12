@@ -70,7 +70,13 @@ rsync -a \
   --exclude 'windows_*' --exclude '*.bat' --exclude 'README-WINDOWS.txt' \
   --exclude 'tools' \
   --exclude '.DS_Store' --exclude 'assets' --exclude 'make_icon.py' --exclude 'build_package.sh' \
+  --exclude 'desktop/shell/target' --exclude 'desktop/shell/gen' \
   "$ROOT/" "$APPDIR/"
+
+# standalone 셸 바이너리 포함 (Tauri — 브라우저 없이 앱 창으로 실행)
+mkdir -p "$APPDIR/desktop/shell/bin"
+cp "$ROOT/desktop/shell/target/release/practice-machine-shell" "$APPDIR/desktop/shell/bin/practice-machine-shell" 2>/dev/null || echo "⚠️ 셸 바이너리 없음 — cargo build --release 먼저 실행"
+chmod +x "$APPDIR/desktop/shell/bin/practice-machine-shell" 2>/dev/null || true
 
 # 실행 비트 보장 — repo에서 비트가 빠져도 패키지에서는 항상 실행 가능해야 한다
 # (shy14mbp 설치 실패의 원인: install.sh·run.sh가 rw-r--r--로 배포됨)
@@ -78,6 +84,13 @@ chmod +x "$APPDIR/"*.sh 2>/dev/null || true
 
 echo "🔧 .app 번들 생성..."
 make_app "Practice Machine by SHY" "launcher.sh" "start"
+cat > "$APPDIR/run_standalone.sh" <<'EOF'
+#!/usr/bin/env bash
+DIR="$(cd "$(dirname "$0")" && pwd)"
+exec "$DIR/desktop/shell/bin/practice-machine-shell"
+EOF
+chmod +x "$APPDIR/run_standalone.sh"
+make_app "Practice Machine by SHY standalone" "run_standalone.sh" "standalone"
 make_app "Practice Machine by SHY 종료" "stop.sh" "stop"
 make_app "Practice Machine by SHY 제거" "uninstall.sh" "uninstall"
 make_app "Practice Machine by SHY 로그" "view_log.sh" "log"

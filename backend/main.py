@@ -40,6 +40,17 @@ def wav_duration_seconds(path: str) -> float:
 
 app = FastAPI()
 
+
+@app.middleware("http")
+async def no_store_shell_pages(request: Request, call_next):
+    """index/html은 캐시 금지 — WKWebView·Chrome이 옛 번들을 재사용해
+    새 기능이 적용 안 되는 문제(웹뷰 캐시) 방지. 해시 청크는 그대로 캐시됨."""
+    resp = await call_next(request)
+    p = request.url.path
+    if p == "/" or p.endswith(".html"):
+        resp.headers["Cache-Control"] = "no-store"
+    return resp
+
 # Windows 영문 로케일(cp1252) 콘솔에서 한글 print 크래시 방지 — 전부 UTF-8로 강제
 for _s in (sys.stdout, sys.stderr):
     try:

@@ -78,7 +78,8 @@ for cand in "${PYTHON_BIN_OVERRIDE:-}" "$ROOT/runtime/python/bin/python3" python
   if [ -x "$cand" ] || command -v "$cand" >/dev/null 2>&1; then
     v=$("$cand" -c 'import sys; print(f"{sys.version_info[0]}.{sys.version_info[1]}")' 2>/dev/null || echo "0")
     major=${v%%.*}; minor=${v##*.}
-    if [ "$major" -eq 3 ] && [ "$minor" -ge 10 ] 2>/dev/null; then
+    # 허용 범위: 3.10 ~ 3.14 (3.15+는 pyo3/sphn 미지원 — wheel 빌드 실패)
+    if [ "$major" -eq 3 ] && [ "$minor" -ge 10 ] && [ "$minor" -le 14 ] 2>/dev/null; then
       PYTHON_BIN="$cand"; break
     fi
   fi
