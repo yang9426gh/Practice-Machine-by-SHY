@@ -454,27 +454,8 @@ export default function KaraokePage() {
 
   // 하이브리드: 키 변경 후 1.5초 정지하면 서버 rubberband 트랜스폼을 백그라운드로 실행,
   // 완료되면 현재 위치에서 자동 스왑 (실패 시 실시간 시프터로 계속 — 재시도 루프 방지 위해 serverSemi 갱신)
-  useEffect(() => {
-    if (!singMode || !videoUrl || !audioReady) return;
-    if (transposing) return;
-    if (singKey === serverSemi) return;
-    if (!taskId) return;
-    const t = setTimeout(() => {
-      void (async () => {
-        try {
-          await applyTranspose(singKey);
-        } catch {}
-        setServerSemi(singKey);
-      })();
-    }, 1500);
-    return () => clearTimeout(t);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [singKey, serverSemi, videoUrl, audioReady, transposing, singMode, taskId]);
+  // ★ transposing 선언(1788행) 이후에 배치해야 함 — 이 위에 두면 TS 에러로 빌드 실패했었음
 
-  // 새 곡 로드 시 서버 트랜스폼 상태 리셋
-  useEffect(() => {
-    setServerSemi(0);
-  }, [videoUrl]);
 
   function wireMasterOutput() {
     const ctx = audioCtxRef.current;
@@ -1786,6 +1767,30 @@ export default function KaraokePage() {
   const capoValue = ((-keyAdj % 12) + 12) % 12; // keyAdj -1→Capo 1, +1→Capo 11, 0→Capo 0
   const [semitonesPending, setSemitonesPending] = useState(0);
   const [transposing, setTransposing] = useState(false);
+
+  // 하이브리드: 키 변경 후 1.5초 정지하면 서버 rubberband 트랜스폼을 백그라운드로 실행,
+  // 완료되면 현재 위치에서 자동 스왑 (실패 시 실시간 시프터로 계속 — 재시도 루프 방지 위해 serverSemi 갱신)
+  useEffect(() => {
+    if (!singMode || !videoUrl || !audioReady) return;
+    if (transposing) return;
+    if (singKey === serverSemi) return;
+    if (!taskId) return;
+    const t = setTimeout(() => {
+      void (async () => {
+        try {
+          await applyTranspose(singKey);
+        } catch {}
+        setServerSemi(singKey);
+      })();
+    }, 1500);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [singKey, serverSemi, videoUrl, audioReady, transposing, singMode, taskId]);
+
+  // 새 곡 로드 시 서버 트랜스폼 상태 리셋
+  useEffect(() => {
+    setServerSemi(0);
+  }, [videoUrl]);
   const [transposePct, setTransposePct] = useState<number>(0);
   // 트랜스포즈 후 이어듣기용 — 마지막 위치/재생 상태 (로드 완료 시 소비 후 초기화)
   const transposeResumeRef = useRef<{ pos: number; wasPlaying: boolean } | null>(null);
