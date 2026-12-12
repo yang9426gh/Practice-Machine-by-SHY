@@ -394,6 +394,17 @@ export default function KaraokePage() {
     } else {
       document.body.style.overflow = "";
       if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+      // Sing Mode 종료 시 원래 키(원본 스텝) 복원 — 트랜스폼된 상태가 normal mode로 새지 않게
+      // (applyTranspose(0) = 원본 스텝 로드, transpose 캐시라 빠름. 위치 유지)
+      if (taskId && semitones !== 0) {
+        void (async () => {
+          try {
+            await applyTranspose(0);
+          } catch {}
+        })();
+        setSingKeySemi(0);
+        appliedKeyRef.current = 0;
+      }
     }
     // 페이지 이동 시 잠금 해제 — 라이브러리 스크롤 누수 방지
     return () => {
