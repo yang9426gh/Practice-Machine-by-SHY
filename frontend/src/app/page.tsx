@@ -387,29 +387,97 @@ export default function KaraokePage() {
     };
   }, []);
 
+  type ModeSnapshot = {
+    mixMode: MixMode;
+    vocalsVol: number;
+    instrumentsVol: number;
+    focusVol: number;
+    otherInstVol: number;
+    stemVolumes: Record<string, number>;
+    masterVolume: number;
+    semitones: number;
+    keyAdj: number;
+  };
+  function saveModeSnapshot(key: string, s: ModeSnapshot) {
+    try { localStorage.setItem(key, JSON.stringify(s)); } catch {}
+  }
+  function loadModeSnapshot(key: string): ModeSnapshot | null {
+    try {
+      const v = localStorage.getItem(key);
+      return v ? (JSON.parse(v) as ModeSnapshot) : null;
+    } catch {
+      return null;
+    }
+  }
+
   useEffect(() => {
     if (singMode) {
+      // ---- 진입: original 모드 파라미터 스냅샷 저장 → sing 슬롯 복원 ----
+      const snapO: ModeSnapshot = {
+        mixMode, vocalsVol, instrumentsVol, focusVol, otherInstVol,
+        stemVolumes, masterVolume, semitones, keyAdj,
+      };
+      saveModeSnapshot("pm_snap_original", snapO);
       document.body.style.overflow = "hidden";
       setLyricsShow(true);
+      const snapS = loadModeSnapshot("pm_snap_sing");
+      if (snapS) {
+        setMixMode(snapS.mixMode);
+        setVocalsVol(snapS.vocalsVol);
+        setInstrumentsVol(snapS.instrumentsVol);
+        setStemVolumes(snapS.stemVolumes);
+        setMasterVolume(snapS.masterVolume);
+      } else {
+        setMixMode({ kind: "vocal" });
+        setInstrumentsVol(100);
+      }
+      // 오디오를 원본 스텝으로 복원 (normal transpose가 켜져 있으면 해제 — 싱 키는 서버 트랜스폼 기준)
+      if (taskId && semitones !== 0) {
+        void (async () => { try { await applyTranspose(0); } catch {} })();
+        appliedKeyRef.current = 0;
+      } else {
+        appliedKeyRef.current = null;
+      }
     } else {
+      // ---- 복귀: sing 파라미터 스냅샷 저장 → original 슬롯 복원 ----
       document.body.style.overflow = "";
       if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
-      // Sing Mode 종료 시 원래 키(원본 스텝) 복원 — 트랜스폼된 상태가 normal mode로 새지 않게
-      // (applyTranspose(0) = 원본 스텝 로드, transpose 캐시라 빠름. 위치 유지)
-      if (taskId && semitones !== 0) {
-        void (async () => {
-          try {
-            await applyTranspose(0);
-          } catch {}
-        })();
-        setSingKeySemi(0);
-        appliedKeyRef.current = 0;
+      const snapS: ModeSnapshot = {
+        mixMode, vocalsVol, instrumentsVol, focusVol, otherInstVol,
+        stemVolumes, masterVolume, semitones: singKey, keyAdj: 0,
+      };
+      saveModeSnapshot("pm_snap_sing", snapS);
+      const snapO = loadModeSnapshot("pm_snap_original");
+      if (snapO) {
+        setMixMode(snapO.mixMode);
+        setVocalsVol(snapO.vocalsVol);
+        setInstrumentsVol(snapO.instrumentsVol);
+        setFocusVol(snapO.focusVol);
+        setOtherInstVol(snapO.otherInstVol);
+        setStemVolumes(snapO.stemVolumes);
+        setMasterVolume(snapO.masterVolume);
+        setKeyAdj(snapO.keyAdj);
+        // 오디오도 original 모드의 키로 복원 (캐시 히트 시 즉시)
+        if (taskId && snapO.semitones !== semitones) {
+          const target = snapO.semitones;
+          void (async () => { try { await applyTranspose(target); } catch {} })();
+        }
+        setSemitones(snapO.semitones);
+      } else {
+        // 첫 진입 — 원키 복원만
+        if (taskId && semitones !== 0) {
+          void (async () => { try { await applyTranspose(0); } catch {} })();
+        }
+        setSemitones(0);
       }
+      setSemitonesPending(0);
+      appliedKeyRef.current = null;
     }
     // 페이지 이동 시 잠금 해제 — 라이브러리 스크롤 누수 방지
     return () => {
       document.body.style.overflow = "";
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [singMode]);
 
   // Sing Mode에서 보컬 레벨 적용 — 곡 로드 시에도 같은 레벨 유지
@@ -428,20 +496,7 @@ export default function KaraokePage() {
   }, [videoId, singMode]);
 
   // ---- Sing 키: 상태 동기화 + 워크렛 ratio 적용 + 마스터 배선 ----
-  // Sing Mode 진입 시 믹스 모드를 강제로 'vocal'(보컬 모드)로 전환하고,
-  // 종료 시 이전 모드를 복원 — 보컬 레벨이 어떤 모드에서도 확실하게 적용되도록
-  const prevMixModeRef = useRef<MixMode | null>(null);
-  useEffect(() => {
-    if (singMode) {
-      if (prevMixModeRef.current === null) prevMixModeRef.current = mixMode;
-      setMixMode({ kind: "vocal" });
-      setInstrumentsVol(100); // 싱 모드 = 반주 100% 고정 — 저장값에 따른 믹스 차이 방지
-    } else if (prevMixModeRef.current !== null) {
-      setMixMode(prevMixModeRef.current);
-      prevMixModeRef.current = null;
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [singMode]);
+  // 믹스 모드 전환·파라미터 보존은 모드 스냅샷 시스템(singMode 진입/복귀 이펙트)이 담당
   useEffect(() => {
     setSingKeyState(singKeySemi());
     const h = () => setSingKeyState(singKeySemi());
@@ -2357,6 +2412,8 @@ export default function KaraokePage() {
     // Sing Mode: 곡 로드 시 키를 원키로 리셋 (누적되어 ±6 고정되는 것 방지) — 동기 실행으로 확정
     if (singModeRef.current && singKeySemi() !== 0) setSingKeySemi(0);
     appliedKeyRef.current = null;
+    // Sing Mode: 곡 로드 시 보컬도 항상 0%(음소거)로 시작
+    if (singModeRef.current && singVocalIdx() !== 0) setSingVocalIdx(0);
     setStems({});
     setStemOrder([]);
     setStemVolumes({});
