@@ -615,12 +615,58 @@ export default function KaraokePage() {
           : d.wired === "pitch-sp"
             ? `pitch engine: OK (fallback, ratio ${(d.ratio ?? 1).toFixed(3)})`
             : d.worklet
-            ? `pitch engine: idle`
-            : `pitch engine: not loaded`;
+              ? `pitch engine: idle`
+              : `pitch engine: not loaded`;
       el.style.color = d.wired === "pitch" ? "#4ade80" : "#f87171";
     }, 1000);
     return () => clearInterval(t);
   }, [singMode]);
+
+  // 오디오 스레드 지터 계측 — 재생 중 15초간 RAF 갭을 수집해 서버로 전송 (1회)
+  useEffect(() => {
+    if (!singMode || !isPlaying || !audioReady) return;
+    if ((window as any).__pmJitterDone) return;
+    (window as any).__pmJitterDone = true;
+    const gaps: number[] = [];
+    let last = performance.now();
+    let on = true;
+    const tick = (t: number) => {
+      if (!on) return;
+      const gap = t - last;
+      if (gap > 4) gaps.push(Math.round(gap));
+      last = t;
+      requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+    const t = setTimeout(() => {
+      on = false;
+      const sorted = [...gaps].sort((a, b) => a - b);
+      const p50 = sorted.length ? sorted[Math.floor(sorted.length * 0.5)] : 0;
+      const p95 = sorted.length ? sorted[Math.floor(sorted.length * 0.95)] : 0;
+      const payload = {
+        kind: "audio-jitter",
+        msg: JSON.stringify({
+          samples: gaps.length,
+          p50,
+          p95,
+          max: sorted.length ? sorted[sorted.length - 1] : 0,
+          over50: gaps.filter((x) => x > 50).length,
+          over100: gaps.filter((x) => x > 100).length,
+          wired: (window as any).__pmDebug?.wired,
+          serverSemi,
+          ua: navigator.userAgent.slice(0, 80),
+        }),
+      };
+      try {
+        fetch("/client-log", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) }).catch(() => {});
+      } catch {}
+    }, 15000);
+    return () => {
+      on = false;
+      clearTimeout(t);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [singMode, isPlaying, audioReady]);
 
   // Sing Library 모달(iframe)에서 곡 선택 메시지 수신 → 페이지 이동 없이 곡 로드
   useEffect(() => {
