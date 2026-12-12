@@ -618,13 +618,16 @@ export default function KaraokePage() {
           const target = (MIN_DELAY + MAX_DELAY) / 2;
           const jump = delay - target;
           let bestDelta = 0, bestErr = Infinity;
-          // 스플라이스 정렬은 ch0 기준 — 양채널 동일 점프로 스테레오 이미지 보존
+          // 스테레오: 양채널 에러 합산 — L/R 정렬 불일치 클릭 방지
+          const nCh = st.bufs.length;
           for (let delta = -SEEK; delta <= SEEK; delta += 2) {
             let err = 0;
             const a0 = st.v, b0 = st.v + jump + delta;
             for (let k = 0; k < CORR_LEN; k += 2) {
-              const df = st.bufs[0][(a0 + k) % B] - st.bufs[0][(b0 + k) % B];
-              err += df * df;
+              for (let ch = 0; ch < nCh; ch++) {
+                const df = st.bufs[ch][(a0 + k) % B] - st.bufs[ch][(b0 + k) % B];
+                err += df * df;
+              }
               if (err >= bestErr) break;
             }
             if (err < bestErr) { bestErr = err; bestDelta = delta; }
@@ -1550,7 +1553,7 @@ export default function KaraokePage() {
         workletLoadingRef.current = true;
         try {
           ctx.audioWorklet
-            .addModule("/pitch-wsola.js?v=2")
+            .addModule("/pitch-wsola.js?v=3")
             .then(() => {
               if (audioCtxRef.current && !pitchNodeRef.current) {
                 pitchNodeRef.current = new AudioWorkletNode(audioCtxRef.current, "pm-wsola-shift", {

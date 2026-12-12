@@ -108,13 +108,17 @@ class PMWsolaShift extends AudioWorkletProcessor {
 
     let bestDelta = 0;
     let bestErr = Infinity;
+    const nCh = this.bufs.length; // 스테레오: 양채널 에러 합산 — L/R 정렬 불일치 클릭 방지
     for (let delta = -S; delta <= S; delta += 2) {
       let err = 0;
       const a0 = this.v;                  // 점프 전 재생 예정 파형 시작
       const b0 = this.v + jump + delta;   // 점프 후 파형 시작
       for (let k = 0; k < C; k += 2) {
-        const df = buf0[(a0 + k) & mask] - buf0[(b0 + k) & mask];
-        err += df * df;
+        for (let ch = 0; ch < nCh; ch++) {
+          const buf = this.bufs[ch];
+          const df = buf[(a0 + k) & mask] - buf[(b0 + k) & mask];
+          err += df * df;
+        }
         if (err >= bestErr) break;
       }
       if (err < bestErr) { bestErr = err; bestDelta = delta; }

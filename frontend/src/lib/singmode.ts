@@ -63,7 +63,7 @@ export function singVocalLabel(idx: number): string {
   return v === 0 ? "음소거" : `${v}%`;
 }
 
-// ---- Sing Mode 키(Transpose, 세미톤) — ±6 범위, 곡 간 유지 ----
+// ---- Sing Mode 키(Transpose, 세미톤) — ±6 범위. 세션 동안 유지되지만 곡을 로드할 때마다 원키(0)로 리셋됨 ----
 export const SING_KEY_KEY = "pm_sing_key";
 export const SING_KEY_LIMIT = 6;
 

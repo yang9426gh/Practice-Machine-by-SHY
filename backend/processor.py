@@ -390,6 +390,7 @@ def separate_stems(
     # auto면 GPU(cuda/mps) 시도 후 CPU 폴백 (Windows torch엔 MPS 없어 즉시 실패가 정상)
     from acceleration import detect_gpu, demucs_device_pref
 
+    first_try_gpu = False
     if demucs_device_pref() == "cpu":
         cmd = base_cmd + [input_file]
         print("[*] GPU 가속 꺼짐 — CPU로 직행")
@@ -397,9 +398,11 @@ def separate_stems(
         g = detect_gpu()
         if g["device"] == "cuda":
             cmd = base_cmd + ["--device", "cuda", input_file]
+            first_try_gpu = True
             print(f"[*] Demucs cmd (try cuda): {' '.join(cmd)}")
         elif g["device"] == "mps":
             cmd = base_cmd + ["--device", "mps", input_file]
+            first_try_gpu = True
             print(f"[*] Demucs cmd (try mps): {' '.join(cmd)}")
         else:
             cmd = base_cmd + [input_file]
@@ -459,7 +462,7 @@ def separate_stems(
         print(chunk, end="")
 
     rc = proc.wait()
-    if rc != 0:
+    if rc != 0 and first_try_gpu:
         # MPS might not be available depending on torch build; retry on CPU once.
         cmd2 = base_cmd + [input_file]
         print(f"[!] Demucs mps failed (rc={rc}). Retrying on CPU: {' '.join(cmd2)}")
@@ -508,6 +511,9 @@ def separate_stems(
         rc2 = proc2.wait()
         if rc2 != 0:
             _raise_cmd_error(rc2, cmd2, "".join(log_buf2))
+    elif rc != 0:
+        # CPU 직행 시도가 실패 — 재시도는 무의미하므로 즉시 실패 처리
+        _raise_cmd_error(rc, cmd, "")
 
     if progress_cb:
         progress_cb(100)

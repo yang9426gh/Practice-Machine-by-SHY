@@ -272,6 +272,11 @@ async def process_video(url: str, background_tasks: BackgroundTasks, use_test_ru
                 pass
 
     # run in background (can take minutes)
+    # 동일 task_id가 이미 처리 중이면 중복 실행 방지 — 같은 output_dir 동시 기록(캐시 오염) 차단
+    with TASKS_LOCK:
+        if TASKS.get(task_id, {}).get("status") == "processing":
+            raise HTTPException(status_code=409, detail="이미 처리 중인 곡입니다 (잠시 후 다시 시도)")
+
     set_task(task_id, status="processing", stage="queued", progress=0)
 
     if queued:
@@ -634,8 +639,8 @@ def run_pipeline(url: str, output_dir: str, task_id: str):
         vocals_path = stems.get("vocals") or ""
         no_vocals_path = stems.get("no_vocals") or stems.get("accompaniment") or ""
 
-        # write to db for fast re-use
-        if vid and os.path.exists(vocals_path) and os.path.exists(no_vocals_path):
+        # write to db for fast re-use — vocals만 있으면 등록 (6-stem 모델엔 no_vocals 스템이 없음)
+        if vid and os.path.exists(vocals_path):
             title = None
             artist = None
             cover_url = None
@@ -1015,10 +1020,20 @@ async def presets(limit: int = 100, sort: str = "recent"):
         except Exception:
             return None
 
-    # quick lookup of queue/current status by task_id
+    # quick lookup of queue/current status by task_id — queue_system 항목도 병합 (배지 오표시 방지)
     with QUEUE_LOCK:
         q_tids = {t[2] for t in list(QUEUE)}
         cur_tid = (CURRENT or {}).get("task_id") if CURRENT else None
+    try:
+        from queue_system import queue_list
+        for t in (queue_list() or []):
+            try:
+                if t.get("task_id"):
+                    q_tids.add(t["task_id"])
+            except Exception:
+                pass
+    except Exception:
+        pass
 
     for it in items:
         vid = it.get("video_id")
@@ -2225,6 +2240,9 @@ class DataDirIn(BaseModel):
 
 @app.post("/settings/data-dir")
 def settings_data_dir_set(payload: DataDirIn):
+    # 실행 중 작업이 있으면 이동 거부 — copy→delete 구간에서 파이프라인 출력이 소실되는 것 방지
+    if RUNNING_PROCS:
+        raise HTTPException(status_code=409, detail="실행 중인 작업이 있어 저장 위치를 변경할 수 없습니다 (작업 완료 후 시도)")
     ok, resolved, err = _dds.apply_data_dir(payload.path, DATA_DIR, payload.move)
     if not ok:
         raise HTTPException(status_code=400, detail=err or "경로 변경 실패")

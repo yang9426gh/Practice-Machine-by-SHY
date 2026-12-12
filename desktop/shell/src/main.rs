@@ -18,12 +18,18 @@ struct BackendHandle {
     child: Mutex<Option<Child>>,
     user_stop: AtomicBool,
     restarting: AtomicBool,
+    adopted: AtomicBool, // 기동 시 이미 살아있던 백엔드를 입양했는지 (종료 시 포트 정리용)
 }
 
 fn log(msg: &str) {
-    // 콘솔 없이 더블클릭 실행되므로 파일 로그가 유일한 관측 수단
+    // 콘솔 없이 더블클릭 실행되므로 파일 로그가 유일한 관측 수단 (5MB 초과 시 트렁케이트)
     let root = app_root();
     let p = root.join("shell_log.txt");
+    if let Ok(md) = std::fs::metadata(&p) {
+        if md.len() > 5 * 1024 * 1024 {
+            let _ = std::fs::write(&p, b"");
+        }
+    }
     let stamp = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_secs())
@@ -130,10 +136,31 @@ fn spawn_backend(root: &std::path::Path, py: &std::path::Path) -> Option<Child> 
 }
 
 fn healthy() -> bool {
+    // ureq 2.x는 4xx/5xx를 Err로 반환 — 상태코드 검증 포함됨
     ureq::get(format!("{BACKEND_URL}{HEALTH_PATH}").as_str())
         .timeout(Duration::from_secs(4))
         .call()
         .is_ok()
+}
+
+/// 8011 포트 리스너 정리 (macOS) — 입양한 백엔드의 종료 시 사용
+fn kill_port_owners() {
+    #[cfg(target_os = "macos")]
+    {
+        if let Ok(o) = Command::new("lsof").args(["-ti", "tcp:8011"]).output() {
+            let pids = String::from_utf8_lossy(&o.stdout).to_string();
+            for pid in pids.split_whitespace() {
+                let _ = Command::new("kill").arg("-9").arg(pid).output();
+            }
+            if !pids.trim().is_empty() {
+                log("kill_port_owners: 잔여 백엔드 정리");
+            }
+        }
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        // Windows는 schtasks 백엔드를 별도 관리 — 여기서는 정리하지 않음
+    }
 }
 
 fn wait_healthy(max_secs: u32) -> bool {
@@ -155,16 +182,18 @@ fn main() {
         child: Mutex::new(None),
         user_stop: AtomicBool::new(false),
         restarting: AtomicBool::new(false),
+        adopted: AtomicBool::new(false),
     });
 
-    // 최초 기동
-    if let Some(ch) = spawn_backend(&root, &py) {
+    // 최초 기동 — 이미 8011 리스너가 살아있으면 입양(스폰 생략).
+    // 이전 셸 비정상 종료로 남은 백엔드를 그대로 쓰고, 종료 시 포트 점유자를 정리한다.
+    if healthy() {
+        handle.adopted.store(true, Ordering::SeqCst);
+        log("backend already healthy — 입양 (스폰 생략)");
+    } else if let Some(ch) = spawn_backend(&root, &py) {
         *handle.child.lock().unwrap() = Some(ch);
     }
-    // 윈도우 생성 전 백엔드 준비 대기 — 최초 화면이 바로 실제 UI가 되도록
-    if !wait_healthy(60) {
-        eprintln!("[shell] 백엔드가 60초 내 준비되지 않았지만 창을 엽니다 (감독관이 계속 재시도)");
-    }
+    // 백엔드 준비 대기는 창 생성 후 백그라운드로 — 빈 화면 60초 방지 (준비되면 웹뷰 리로드)
 
     // 감독관 스레드: 서버가 죽으면 (유저 종료 요청이 없으면) 재기동
     {
@@ -220,7 +249,9 @@ fn main() {
                 .focused(true)
                 .on_navigation(|nav_url| {
                     eprintln!("[shell] nav: {}", nav_url);
-                    nav_url.host_str() == Some("127.0.0.1") || nav_url.host_str() == Some("localhost")
+                    // host + 포트(8011) 모두 검증 — 같은 머신의 다른 로컬 서비스로 이동 차단
+                    (nav_url.host_str() == Some("127.0.0.1") || nav_url.host_str() == Some("localhost"))
+                        && nav_url.port() == Some(8011)
                 })
                 .on_page_load(|_webview, payload| {
                     eprintln!(
@@ -241,6 +272,7 @@ fn main() {
                 }
             };
             // 윈도우 종료 시 백엔드도 정상 종료 (유저 의도) — 윈도우 자체에 핸들러 부착
+            // 입양한 백엔드(child 없음)라면 포트 점유자를 직접 정리 — 무인 백엔드 잔존 방지
             let h_exit = Arc::clone(&handle);
             win.on_window_event(move |event| {
                 if let tauri::WindowEvent::Destroyed = event {
@@ -248,9 +280,25 @@ fn main() {
                     if let Some(mut ch) = h_exit.child.lock().unwrap().take() {
                         let _ = ch.kill();
                         let _ = ch.wait(); // 좀비 방지
+                    } else if h_exit.adopted.load(Ordering::SeqCst) {
+                        // 입양한 백엔드 — 포트 점유자를 직접 정리 (무인 잔존 방지)
+                        kill_port_owners();
                     }
                 }
             });
+
+            // ---- 백엔드 준비 대기 (백그라운드) — 준비되면 웹뷰 리로드해 실제 UI 로드 ----
+            {
+                let w3 = win.clone();
+                thread::spawn(move || {
+                    if wait_healthy(60) {
+                        log("backend healthy — webview reload");
+                        let _ = w3.eval("location.reload()");
+                    } else {
+                        log("backend not ready in 60s — supervisor keeps retrying");
+                    }
+                });
+            }
 
             // ---- Sing Mode 네이티브 전체화면 (폴링) ----
             // 셸이 자기 웹뷰의 localStorage를 직접 프로브해 백엔드에 기록하고,
