@@ -440,6 +440,9 @@ export default function KaraokePage() {
       } else {
         appliedKeyRef.current = null;
       }
+      // 싱 진입 = 새 세션 시작: 곡을 미리 로드한 상태로 진입해도 vocal 0% + 원키 고정
+      setSingKeySemi(0);
+      setSingVocalIdx(0);
     } else {
       // ---- 복귀: sing 파라미터 스냅샷 저장 → original 슬롯 복원 ----
       document.body.style.overflow = "";
