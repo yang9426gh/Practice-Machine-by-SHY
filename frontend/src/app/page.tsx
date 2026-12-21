@@ -3,6 +3,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Play, Pause, ChevronUp, ChevronDown, Maximize, Minimize, Settings as SettingsIcon } from "lucide-react";
+import { SingLyrics } from "../components/SingLyrics";
 import { BrandHeader, SupportButton } from "../components/Brand";
 import { isSingMode, setSingMode, singVocalIdx, setSingVocalIdx, syncSingMode, singKeySemi, setSingKeySemi, SING_VOCAL_STEPS } from "../lib/singmode";
 import { busForStem, type BusName } from "../lib/mixRouting";
@@ -4082,38 +4083,12 @@ export default function KaraokePage() {
             </div>
           </div>
         ) : null}
-        {/* 오버레이 가사 — 상단 대형 텍스트 (유튜브 자막과 겹치지 않게 위에만 표시) */}
-        <div className="absolute top-24 left-8 right-8 text-center pointer-events-none">
-          {lyrics && lyricsShow && lyricActiveIdx >= 0 ? (
-            <div className="space-y-2">
-              {lyricActiveIdx > 0 ? (
-                <div
-                  className="text-2xl text-zinc-400 truncate"
-                  style={{ textShadow: "0 0 4px #000, 0 0 10px rgba(0,0,0,0.9)" }}
-                >
-                  {lyricLines[lyricActiveIdx - 1].text}
-                </div>
-              ) : null}
-              <div
-                className="text-5xl font-bold text-white break-keep"
-                style={{
-                  textShadow:
-                    "-2px -2px 0 #000, 2px -2px 0 #000, -2px 2px 0 #000, 2px 2px 0 #000, -2px 0 0 #000, 2px 0 0 #000, 0 -2px 0 #000, 0 2px 0 #000, 0 4px 16px rgba(0,0,0,0.8)",
-                }}
-              >
-                {lyricLines[lyricActiveIdx].text}
-              </div>
-              {lyricActiveIdx + 1 < lyricLines.length ? (
-                <div
-                  className="text-2xl text-zinc-300 truncate"
-                  style={{ textShadow: "0 0 4px #000, 0 0 10px rgba(0,0,0,0.9)" }}
-                >
-                  {lyricLines[lyricActiveIdx + 1].text}
-                </div>
-              ) : null}
-            </div>
-          ) : null}
-        </div>
+        <SingLyrics
+          lyrics={lyrics}
+          lyricsShow={lyricsShow}
+          lyricLines={lyricLines}
+          lyricActiveIdx={lyricActiveIdx}
+        />
         {/* 좌하단 재생 컨트롤 — 재생/일시정지 + ±5s */}
         <div className="absolute bottom-8 left-8 flex items-center gap-3 pointer-events-auto">
           <button
