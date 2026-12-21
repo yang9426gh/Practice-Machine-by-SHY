@@ -14,6 +14,7 @@ import { loadSettings, MIX_MODE_VALUES } from "../lib/settings";
 import { prefFromChordText, spellPc, keyAccidentalPref } from "../lib/chordDetect";
 import { applyChordsToSlots, findSlotsInSelection } from "../lib/chordClipboard";
 import { useTranspose } from "../lib/useTranspose";
+import { watchTaskProgress } from "../lib/progressStream";
 
 const BACKEND = process.env.NEXT_PUBLIC_BACKEND_URL || (typeof window !== "undefined" ? window.location.origin : "http://localhost:8011");
 
@@ -1252,7 +1253,7 @@ export default function KaraokePage() {
   const offsetRef = useRef<number>(0); // seconds into track when last started
 
   const loadAbortRef = useRef<AbortController | null>(null);
-  const jobPollRef = useRef<ReturnType<typeof setInterval> | null>(null); // 처리 상태 폴링 (언마운트 시 정리용)
+  const jobAbortRef = useRef<AbortController | null>(null); // 작업 진행 SSE 구독 정리용
 
   // ---- Lyrics handlers ----
   const lyricsFetchSaved = React.useCallback(async (vid: string) => {
@@ -2290,9 +2291,9 @@ export default function KaraokePage() {
         loadAbortRef.current?.abort();
       } catch {}
       // 처리 상태 폴링 정리 — 안 지우면 페이지 이탈 후에도 무한 폴링
-      if (jobPollRef.current) {
-        clearInterval(jobPollRef.current);
-        jobPollRef.current = null;
+      if (jobAbortRef.current) {
+        jobAbortRef.current.abort();
+        jobAbortRef.current = null;
       }
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -2365,9 +2366,9 @@ export default function KaraokePage() {
     // bpm/key는 위에서 프리셋 메타 복원 전에 리셋됨 (이전 곡 값 잔존 방지)
 
     // 이전 곡의 처리 폴링이 돌고 있으면 정리 (연속 로드 시 중복 폴링 방지)
-    if (jobPollRef.current) {
-      clearInterval(jobPollRef.current);
-      jobPollRef.current = null;
+    if (jobAbortRef.current) {
+      jobAbortRef.current.abort();
+      jobAbortRef.current = null;
     }
 
     resetPlayer();
@@ -2516,41 +2517,44 @@ export default function KaraokePage() {
       } catch {}
     }
 
-    let failCount = 0;
-    const poll = setInterval(async () => {
-      try {
-        const sr = await fetch(`${BACKEND}/status/${tid}`);
-        const sj = await sr.json();
-        failCount = 0; // 성공 시 카운터 리셋
+    const ac = new AbortController();
+    jobAbortRef.current = ac;
+    await watchTaskProgress(
+      tid,
+      (sj) => {
         if (sj.stage) setStage(String(sj.stage));
         if (typeof sj.progress === "number") setProgress(sj.progress);
 
         if (sj.status === "completed") {
-          clearInterval(poll);
-          jobPollRef.current = null;
-          await applyCompletedStatus(sj);
+          jobAbortRef.current = null;
+          void (async () => {
+            try {
+              await applyCompletedStatus(sj);
+            } catch {}
+          })();
+          return "stop";
         }
 
         if (sj.status === "error") {
-          clearInterval(poll);
-          jobPollRef.current = null;
-          setStatus("idle");
-          toast("Job failed");
-        }
-      } catch {
-        // 백엔드 응답 없음 — 15회(약 15초) 연속 실패 시 포기
-        failCount++;
-        if (failCount >= 15) {
-          clearInterval(poll);
-          jobPollRef.current = null;
+          jobAbortRef.current = null;
           setStatus("idle");
           setStage("idle");
           setProgress(0);
-          toast("Lost contact with server");
+          toast("Job failed");
+          return "stop";
         }
-      }
-    }, 1000);
-    jobPollRef.current = poll;
+      },
+      BACKEND,
+      ac.signal,
+    );
+    // 스트림이 completed/error 종료 없이 끊긴 경우(서버 재시작 등) — 접촉 상실 처리
+    if (jobAbortRef.current === ac) {
+      jobAbortRef.current = null;
+      setStatus("idle");
+      setStage("idle");
+      setProgress(0);
+      toast("Lost contact with server");
+    }
   };
 
   const saveMetaToLibrary = async (patch: any) => {

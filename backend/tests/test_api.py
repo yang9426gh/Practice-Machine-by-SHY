@@ -98,3 +98,13 @@ def test_sing_mode_shell_local_only(client):
 def test_settings_acceleration_roundtrip(client):
     r = client.get("/settings/acceleration")
     assert r.status_code == 200
+
+
+def test_progress_sse_notfound(client):
+    """SSE 진행률 스트림 — 미지 task는 notfound 1건 후 종료."""
+    import json
+    with client.stream("GET", "/progress/deadbeefdeadbeef") as r:
+        assert r.status_code == 200
+        assert "text/event-stream" in r.headers.get("content-type", "")
+        body = b"".join(r.iter_bytes()).decode()
+    assert '"status": "notfound"' in body or "'status': 'notfound'" in body or json.dumps("notfound") in body

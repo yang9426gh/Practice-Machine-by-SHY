@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { watchTaskProgress } from "./progressStream";
 
 type StemsMap = Record<string, string>;
 
@@ -66,16 +67,18 @@ export function useTranspose(opts: {
     setTransposing(true);
     setTransposePct(0);
 
-    // Poll backend progress while transpose is running
-    const poll = setInterval(async () => {
-      try {
-        const sr = await fetch(`${BACKEND}/status/${taskId}`);
-        const sj = await sr.json();
+    // SSE 진행률 구독 (transpose 진행률 표시) — POST 완료 시 abort
+    const ac = new AbortController();
+    void watchTaskProgress(
+      taskId,
+      (sj) => {
         if (sj.stage === "transposing" && typeof sj.progress === "number") {
           setTransposePct(Math.max(0, Math.min(99, Math.round(sj.progress))));
         }
-      } catch {}
-    }, 400);
+      },
+      BACKEND,
+      ac.signal,
+    );
 
     try {
       const tr = await fetch(`${BACKEND}/transpose/${taskId}?semitones=${next}`, { method: "POST" });
@@ -108,7 +111,7 @@ export function useTranspose(opts: {
       transposeResumeRef.current = null;
       appliedKeyRef.current = null;
     } finally {
-      clearInterval(poll);
+      ac.abort();
       setTransposing(false);
       transposingRef.current = false;
     }

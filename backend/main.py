@@ -828,6 +828,38 @@ async def get_status(task_id: str):
         "progress": meta.get("progress", 0),
     }
 
+@app.get("/progress/{task_id}")
+async def progress_stream(task_id: str, request: Request):
+    """SSE 진행률 푸시 — 0.5s 간격으로 작업 상태 전송, completed/error 시 스트림 종료."""
+    import asyncio
+    import json as _json
+    from fastapi.responses import StreamingResponse
+
+    async def _gen():
+        last_key = None
+        for _ in range(1200):  # 최대 10분
+            if await request.is_disconnected():
+                return
+            with TASKS_LOCK:
+                st = dict(TASKS.get(task_id, {}))
+            if not st:
+                yield f"data: {_json.dumps({'status': 'notfound'}, ensure_ascii=False)}\n\n"
+                return
+            key = (st.get("status"), st.get("stage"), st.get("progress"))
+            if key != last_key:
+                last_key = key
+                yield f"data: {_json.dumps(st, ensure_ascii=False, default=str)}\n\n"
+            if st.get("status") in ("completed", "error", "failed"):
+                return
+            await asyncio.sleep(0.5)
+
+    return StreamingResponse(
+        _gen(),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"},
+    )
+
+
 @app.get("/meta/{video_id}")
 async def meta(video_id: str):
     """Basic metadata (title/artist/album cover) from YouTube Music."""
