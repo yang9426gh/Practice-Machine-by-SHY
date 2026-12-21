@@ -119,7 +119,12 @@ export default function LibraryPage() {
 
   const refresh = async () => {
     try {
-      const r = await fetch(`${BACKEND}/presets?sort=${encodeURIComponent(sort)}`);
+      const q = query.trim();
+      // 2자 이상 검색어는 서버 검색(가사·코드 본문 포함) — 이하는 클라이언트 필터로 충분
+      const url = q.length >= 2
+        ? `${BACKEND}/presets?sort=${encodeURIComponent(sort)}&q=${encodeURIComponent(q)}`
+        : `${BACKEND}/presets?sort=${encodeURIComponent(sort)}`;
+      const r = await fetch(url);
       const j = await r.json();
       setPresets((j.items || []) as Preset[]);
     } catch {
@@ -142,6 +147,23 @@ export default function LibraryPage() {
     refreshQueue();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sort]);
+
+  // 검색어 2자 이상 — 서버 검색 (가사·코드 본문 포함, 300ms 디바운스)
+  const [serverQ, setServerQ] = useState("");
+  useEffect(() => {
+    const q = query.trim();
+    if (q.length < 2) {
+      setServerQ("");
+      return;
+    }
+    const t = setTimeout(() => setServerQ(q), 300);
+    return () => clearTimeout(t);
+  }, [query]);
+  useEffect(() => {
+    if (!serverQ) return;
+    refresh();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [serverQ]);
 
   // 큐 폴링: 활성 작업 1초, 그 외 라이브러리 열려있으면 4초
   useEffect(() => {

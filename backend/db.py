@@ -470,6 +470,24 @@ def import_library_items(data_dir: str, items: list[dict]) -> list[dict]:
     return report
 
 
+def search_presets(data_dir: str, q: str, limit: int = 200) -> list[dict]:
+    """서버 사이드 검색 — 이름/제목/video_id/URL + 가사·코드 본문(LIKE). 한국어 substring 지원."""
+    like = f"%{q}%"
+    con = sqlite3.connect(db_path(data_dir))
+    con.row_factory = sqlite3.Row
+    try:
+        rows = con.execute(
+            "SELECT * FROM presets WHERE "
+            "name LIKE ? OR title LIKE ? OR video_id LIKE ? OR source_url LIKE ? "
+            "OR lyrics_lrc LIKE ? OR chords_lrc LIKE ? "
+            "ORDER BY updated_at DESC LIMIT ?",
+            (like, like, like, like, like, like, limit),
+        ).fetchall()
+        return [dict(r) for r in rows]
+    finally:
+        con.close()
+
+
 def list_presets(data_dir: str, limit: int = 100) -> list[dict]:
     con = sqlite3.connect(db_path(data_dir))
     con.row_factory = sqlite3.Row

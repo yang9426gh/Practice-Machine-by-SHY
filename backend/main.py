@@ -1054,8 +1054,13 @@ async def library(limit: int = 50):
 # -----------------------------
 
 @app.get("/presets")
-async def presets(limit: int = 100, sort: str = "recent"):
-    items = list_presets(DATA_DIR, limit=limit)
+async def presets(limit: int = 100, sort: str = "recent", q: str = ""):
+    if q.strip():
+        from db import search_presets
+        # 서버 검색 — 이름/제목/video_id/URL/가사·코드 본문 (한국어 substring 지원)
+        items = search_presets(DATA_DIR, q.strip(), limit=max(limit, 200))
+    else:
+        items = list_presets(DATA_DIR, limit=limit)
 
     # Sort options: recent (default), bpm_asc, bpm_desc, key_asc, key_desc
     if sort == "bpm_asc":
