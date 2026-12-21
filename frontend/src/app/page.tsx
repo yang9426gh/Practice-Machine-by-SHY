@@ -2178,6 +2178,7 @@ export default function KaraokePage() {
 
       const cached = decodedStemCache.get(cacheKey);
       if (cached) {
+        cacheDecodedStems(cacheKey, cached); // LRU touch — 조회한 곡을 최신으로 갱신해 방출 우선순위 반영
         buffersRef.current = cached;
         let dur = 0;
         for (const b of Object.values(cached)) dur = Math.max(dur, b.duration || 0);
