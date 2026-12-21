@@ -49,6 +49,9 @@ async def no_store_shell_pages(request: Request, call_next):
     p = request.url.path
     if p == "/" or p.endswith(".html"):
         resp.headers["Cache-Control"] = "no-store"
+    elif p.startswith("/_next/static/"):
+        # 해시 버전닝된 청크는 불변 — 명시적 캐시로 재방문 로딩 단축
+        resp.headers["Cache-Control"] = "public, max-age=31536000, immutable"
     return resp
 
 # Windows 영문 로케일(cp1252) 콘솔에서 한글 print 크래시 방지 — 전부 UTF-8로 강제
@@ -80,6 +83,50 @@ try:
             pass
 except Exception as _warmup_err:
     print(f"[warmup] disabled: {_warmup_err}")
+
+
+# ---------- 라이브러리 DB 자동 백업 (기동 시 1회 + 24h 주기, 7세대 롤링) ----------
+def _backup_db_once() -> str | None:
+    import shutil
+    import glob as _glob
+
+    db = os.path.join(DATA_DIR, "index.db")
+    if not os.path.exists(db):
+        return None
+    bdir = os.path.join(DATA_DIR, "backups")
+    try:
+        os.makedirs(bdir, exist_ok=True)
+        stamp = time.strftime("%Y%m%d-%H%M")
+        dst = os.path.join(bdir, f"index-{stamp}.db")
+        if not os.path.exists(dst):  # 같은 분 재시작 시 중복 방지
+            shutil.copy2(db, dst)
+        olds = sorted(_glob.glob(os.path.join(bdir, "index-*.db")))
+        for old in olds[:-7]:
+            try:
+                os.remove(old)
+            except OSError:
+                pass
+        return dst
+    except Exception as e:
+        print(f"[backup] failed (원본 유지): {e}")
+        return None
+
+
+def _backup_db_loop() -> None:
+    while True:
+        _backup_db_once()
+        threading.Event().wait(24 * 3600)
+
+
+@app.on_event("startup")
+def _pm_db_backup_on_startup() -> None:
+    try:
+        dst = _backup_db_once()
+        if dst:
+            print(f"[backup] index.db 백업: {dst}")
+        threading.Thread(target=_backup_db_loop, daemon=True).start()
+    except Exception as e:
+        print(f"[backup] disabled: {e}")
 
 
 # -----------------------------
