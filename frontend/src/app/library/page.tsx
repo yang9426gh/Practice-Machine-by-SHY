@@ -81,7 +81,7 @@ export default function LibraryPage() {
   }, []);
   const [query, setQuery] = useState("");
 
-  const [sort, setSort] = useState<"recent" | "bpm_asc" | "bpm_desc" | "key_asc" | "key_desc">("recent");
+  const [sort, setSort] = useState<"recent" | "bpm_asc" | "bpm_desc" | "key_asc" | "key_desc" | "plays">("recent");
 
   // 보기 방식 (카드/리스트) — localStorage 저장, 마운트 후 복원 (SSR hydration 불일치 방지)
   const [view, setView] = useState<"cards" | "list">("cards");
@@ -324,6 +324,12 @@ export default function LibraryPage() {
       return hay.includes(q);
     });
   }, [presets, query]);
+
+  // 정렬 적용 (plays는 클라이언트 정렬 — 나머지는 서버 정렬)
+  const sorted = useMemo(() => {
+    if (sort !== "plays") return filtered;
+    return [...filtered].sort((a, b) => ((b as any).play_count || 0) - ((a as any).play_count || 0));
+  }, [filtered, sort]);
 
   // 큐에 있거나 완료된 video_id — 라이브러리 카드에 상태 배지 표시
   const queuedIds = useMemo(
@@ -797,6 +803,7 @@ export default function LibraryPage() {
             className="px-3 py-2 rounded-lg border border-zinc-700 text-sm bg-zinc-950"
           >
             <option value="recent">Recent</option>
+            <option value="plays">자주 부른 곡</option>
             <option value="bpm_asc">BPM (slow → fast)</option>
             <option value="bpm_desc">BPM (fast → slow)</option>
             <option value="key_asc">Key (C → B)</option>
@@ -993,7 +1000,7 @@ export default function LibraryPage() {
 
         {view === "cards" ? (
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4">
-          {filtered.map((p) => (
+          {sorted.map((p) => (
             <div key={p.id} className="relative rounded-2xl border border-zinc-800 bg-zinc-950/60 hover:bg-zinc-900/60 overflow-hidden">
               <button onClick={() => onCardClick(p)} className="block w-full text-left">
                 <div className="aspect-square bg-zinc-900 relative">
@@ -1010,7 +1017,8 @@ export default function LibraryPage() {
                 <div className="p-3 space-y-1">
                   <div className="text-sm text-zinc-100 line-clamp-2">{p.title || p.name || p.video_id}</div>
                   <div className="flex items-center gap-2 pt-1 flex-wrap">
-                    {!singMode && p.bpm != null ? <div className="text-[11px] px-2 py-0.5 rounded-full border border-zinc-800 text-zinc-300">{p.bpm} BPM</div> : null}
+                    {!singMode && p.bpm != null ? <div className="text-[11px] px-2 py-0.5 rounded-full border border-zinc-800 text-zinc-300">{p.bpm}
+                {typeof (p as any).play_count === "number" ? `${(p as any).play_count}회` : null} BPM</div> : null}
                     {!singMode && p.key_tonic && p.key_mode ? (
                       <div className="text-[11px] px-2 py-0.5 rounded-full border border-zinc-800 text-zinc-300">
                         {p.key_tonic}{p.key_mode === "minor" ? "m" : "M"}
@@ -1070,7 +1078,7 @@ export default function LibraryPage() {
         </div>
         ) : (
         <div className="space-y-2">
-          {filtered.map((p) => (
+          {sorted.map((p) => (
             <div key={p.id} className="relative rounded-xl border border-zinc-800 bg-zinc-950/60 hover:bg-zinc-900/60">
               <button onClick={() => onCardClick(p)} className={`flex items-center gap-3 w-full text-left py-2 pr-[140px] ${exportMode ? "pl-12" : "p-2"}`}>
                 <div className="w-12 h-12 rounded-lg overflow-hidden bg-zinc-900 shrink-0">

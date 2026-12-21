@@ -6,7 +6,7 @@ export function SingControls({
   togglePlay, canPlay, isPlaying, audioReady, jumpSeconds,
   singKey, setSingKeySemi, keyKnown, keyTonic, shiftTonic,
   singVocalIdxS, setSingVocalIdx, setSingLibOpen, fsActive, nowTitle, videoId,
-  transposing, transposePct,
+  transposing, transposePct, onSaveSingSettings,
 }: {
   togglePlay: () => void;
   canPlay: boolean;
@@ -26,6 +26,7 @@ export function SingControls({
   videoId: string;
   transposing: boolean;
   transposePct: number;
+  onSaveSingSettings: (remember: boolean) => Promise<void>;
 }) {
   return (
     <>
@@ -57,6 +58,20 @@ export function SingControls({
         {/* 우하단 보컬+키 컨트롤 — 터치 친화 대형 버튼 */}
         <div className="absolute bottom-8 right-8 flex items-center gap-4 pointer-events-auto">
           <div className="flex items-center gap-2 mr-4">
+            <button
+              onClick={async () => { await onSaveSingSettings(true); }}
+              className="w-12 h-24 rounded-2xl border border-amber-700 bg-amber-950/60 backdrop-blur text-amber-200 text-lg active:scale-95 transition"
+              title="이 곡의 싱 설정 저장 (키+보컬) — 다음 로드부터 적용"
+            >
+              💾
+            </button>
+            <button
+              onClick={async () => { await onSaveSingSettings(false); }}
+              className="w-12 h-24 rounded-2xl border border-zinc-700 bg-black/60 backdrop-blur text-zinc-400 text-lg active:scale-95 transition"
+              title="곡별 설정 기억 해제 — 기본값(보컬 0%·원키)로 시작"
+            >
+              🧹
+            </button>
             <button
               onClick={() => setSingKeySemi(singKey - 1)}
               disabled={singKey <= -6}

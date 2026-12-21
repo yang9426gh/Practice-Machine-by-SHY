@@ -751,6 +751,57 @@ def run_pipeline(url: str, output_dir: str, task_id: str):
         raise
 
 
+@app.post("/plays")
+async def plays_log(payload: dict = Body(...)):
+    """연습 기록 — 재생 시작 시 프론트가 1회 호출."""
+    vid = str(payload.get("video_id") or "")
+    if not vid:
+        raise HTTPException(status_code=400, detail="video_id 필요")
+    try:
+        from db import log_play
+        log_play(DATA_DIR, vid, bool(payload.get("sing_mode")), int(payload.get("semitones") or 0), int(payload.get("vocal_level") or 100))
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+    return {"ok": True}
+
+
+@app.get("/stats")
+async def stats_summary(limit: int = 20):
+    """연습 통계 — 곡별 재생 횟수·마지막 재생."""
+    try:
+        from db import play_stats
+        return play_stats(DATA_DIR, limit=limit)
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.post("/presets/{video_id}/sing-settings")
+async def preset_sing_settings(video_id: str, payload: dict = Body(...)):
+    """곡별 싱 설정 저장/해제 — remember=1이면 다음 로드 시 적용."""
+    try:
+        from db import save_preset_sing_settings
+        ok = save_preset_sing_settings(
+            DATA_DIR, video_id,
+            int(payload.get("semitones") or 0),
+            int(payload.get("vocal_level") or 100),
+            bool(payload.get("remember")),
+        )
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+    if not ok:
+        raise HTTPException(status_code=404, detail="해당 video_id의 프리셋 없음")
+    return {"ok": True}
+
+
+@app.get("/presets/{video_id}/sing-settings")
+async def preset_sing_settings_get(video_id: str):
+    try:
+        from db import get_preset_sing_settings
+        return get_preset_sing_settings(DATA_DIR, video_id) or {}
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
 @app.get("/status/{task_id}")
 async def get_status(task_id: str):
     output_dir, vocals_file, no_vocals_file, video_file = output_paths(task_id)
@@ -1187,6 +1238,17 @@ async def presets(limit: int = 100, sort: str = "recent", q: str = ""):
             }
         )
 
+    # 라이브러리 카드 배지용 재생 횟수 첨부
+    try:
+        from db import play_counts_map
+        pcm = play_counts_map(DATA_DIR)
+        for it in items:
+            vid = str(it.get("video_id") or "")
+            if vid in pcm:
+                it["play_count"] = pcm[vid]["plays"]
+                it["last_played"] = pcm[vid]["last_played"]
+    except Exception:
+        pass
     return {"items": out}
 
 

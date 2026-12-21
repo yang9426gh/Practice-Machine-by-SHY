@@ -108,3 +108,42 @@ def test_progress_sse_notfound(client):
         assert "text/event-stream" in r.headers.get("content-type", "")
         body = b"".join(r.iter_bytes()).decode()
     assert '"status": "notfound"' in body or "'status': 'notfound'" in body or json.dumps("notfound") in body
+
+
+def test_plays_log_and_stats(client):
+    """연습 기록: POST /plays → /stats 반영."""
+    r = client.post("/plays", json={"video_id": "testsong123", "sing_mode": True, "semitones": 2, "vocal_level": 30})
+    assert r.status_code == 200
+    r2 = client.post("/plays", json={"video_id": "testsong123", "sing_mode": True, "semitones": 2, "vocal_level": 30})
+    assert r2.status_code == 200
+    s = client.get("/stats?limit=50").json()
+    assert s["total"] >= 2
+    item = next((x for x in s["items"] if x["video_id"] == "testsong123"), None)
+    assert item and item["plays"] >= 2
+
+
+def test_sing_settings_roundtrip(client):
+    """곡별 싱 설정 저장/조회/해제."""
+    # 프리셋이 실제로 있어야 404가 아님 — 실 라이브러리에서 하나 가져오기
+    pr = client.get("/presets?limit=1")
+    items = pr.json()
+    items = items if isinstance(items, list) else items.get("presets", [])
+    if not items:
+        return  # 빈 라이브러리 환경이면 스킵
+    vid = items[0].get("video_id")
+    if not vid:
+        return
+    r = client.post(f"/presets/{vid}/sing-settings", json={"semitones": -2, "vocal_level": 50, "remember": True})
+    assert r.status_code == 200 and r.json() == {"ok": True}
+    g = client.get(f"/presets/{vid}/sing-settings").json()
+    assert g.get("semitones") == -2 and g.get("vocal_level") == 50
+    # 해제
+    r2 = client.post(f"/presets/{vid}/sing-settings", json={"semitones": 0, "vocal_level": 100, "remember": False})
+    assert r2.status_code == 200
+    g2 = client.get(f"/presets/{vid}/sing-settings").json()
+    assert g2 == {}
+
+
+def test_sing_settings_unknown_video_404(client):
+    r = client.post("/presets/zzzunknown/sing-settings", json={"semitones": 0, "vocal_level": 100, "remember": True})
+    assert r.status_code == 404

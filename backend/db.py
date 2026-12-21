@@ -67,9 +67,25 @@ def init_db(data_dir: str) -> None:
             ("key_mode", "ALTER TABLE presets ADD COLUMN key_mode TEXT"),
             ("lyrics_lrc", "ALTER TABLE presets ADD COLUMN lyrics_lrc TEXT"),
             ("chords_lrc", "ALTER TABLE presets ADD COLUMN chords_lrc TEXT"),
+            ("remember_settings", "ALTER TABLE presets ADD COLUMN remember_settings INTEGER DEFAULT 0"),
         ]:
             if name not in pcols:
                 con.execute(ddl)
+
+        # 연습 기록 — 재생 시작 1회당 1행
+        con.execute(
+            """
+            CREATE TABLE IF NOT EXISTS plays (
+              id INTEGER PRIMARY KEY AUTOINCREMENT,
+              video_id TEXT,
+              sing_mode INTEGER DEFAULT 0,
+              semitones INTEGER DEFAULT 0,
+              vocal_level INTEGER DEFAULT 100,
+              played_at INTEGER DEFAULT (strftime('%s','now'))
+            );
+            """
+        )
+        con.execute("CREATE INDEX IF NOT EXISTS idx_plays_video ON plays(video_id, played_at);")
 
         con.commit()
     finally:
@@ -468,6 +484,78 @@ def import_library_items(data_dir: str, items: list[dict]) -> list[dict]:
     finally:
         con.close()
     return report
+
+
+def log_play(data_dir: str, video_id: str, sing_mode: bool, semitones: int, vocal_level: int) -> int:
+    """연습 기록 1건 추가 — 재생 시작 시 호출."""
+    con = sqlite3.connect(db_path(data_dir))
+    try:
+        cur = con.execute(
+            "INSERT INTO plays (video_id, sing_mode, semitones, vocal_level) VALUES (?, ?, ?, ?)",
+            (video_id, 1 if sing_mode else 0, int(semitones), int(vocal_level)),
+        )
+        con.commit()
+        return cur.lastrowid or 0
+    finally:
+        con.close()
+
+
+def play_counts_map(data_dir: str) -> dict:
+    """video_id → {plays, last_played} 매핑 — 라이브러리 카드 배지용."""
+    con = sqlite3.connect(db_path(data_dir))
+    con.row_factory = sqlite3.Row
+    try:
+        rows = con.execute(
+            "SELECT video_id, COUNT(*) AS plays, MAX(played_at) AS last_played FROM plays GROUP BY video_id"
+        ).fetchall()
+        return {r["video_id"]: {"plays": r["plays"], "last_played": r["last_played"]} for r in rows}
+    finally:
+        con.close()
+
+
+def play_stats(data_dir: str, limit: int = 20) -> dict:
+    """곡별 재생 횟수·마지막 재생 시각 통계."""
+    con = sqlite3.connect(db_path(data_dir))
+    con.row_factory = sqlite3.Row
+    try:
+        rows = con.execute(
+            "SELECT video_id, COUNT(*) AS plays, MAX(played_at) AS last_played "
+            "FROM plays GROUP BY video_id ORDER BY plays DESC, last_played DESC LIMIT ?",
+            (limit,),
+        ).fetchall()
+        total = con.execute("SELECT COUNT(*) AS c FROM plays").fetchone()["c"]
+        return {"items": [dict(r) for r in rows], "total": total}
+    finally:
+        con.close()
+
+
+def get_preset_sing_settings(data_dir: str, video_id: str) -> Optional[dict]:
+    """곡별 설정 기억(remember_settings=1)인 곡의 싱 설정 반환."""
+    con = sqlite3.connect(db_path(data_dir))
+    con.row_factory = sqlite3.Row
+    try:
+        r = con.execute(
+            "SELECT semitones, vocal_volume FROM presets WHERE video_id = ? AND remember_settings = 1",
+            (video_id,),
+        ).fetchone()
+        return dict(r) if r else None
+    finally:
+        con.close()
+
+
+def save_preset_sing_settings(data_dir: str, video_id: str, semitones: int, vocal_level: int, remember: bool) -> bool:
+    """곡별 싱 설정 저장 — video_id로 프리셋 찾아 remember_settings·semitones·vocal_volume 갱신."""
+    con = sqlite3.connect(db_path(data_dir))
+    try:
+        cur = con.execute(
+            "UPDATE presets SET remember_settings = ?, semitones = ?, vocal_volume = ?, updated_at = strftime('%s','now') "
+            "WHERE video_id = ?",
+            (1 if remember else 0, int(semitones), int(vocal_level), video_id),
+        )
+        con.commit()
+        return cur.rowcount > 0
+    finally:
+        con.close()
 
 
 def search_presets(data_dir: str, q: str, limit: int = 200) -> list[dict]:

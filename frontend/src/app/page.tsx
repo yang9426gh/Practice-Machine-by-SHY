@@ -321,6 +321,7 @@ export default function KaraokePage() {
 
   const [isPlaying, setIsPlaying] = useState(false);
   const isPlayingRef = useRef(false);
+  const lastLoggedPlayRef = useRef<string>("");
 
   const [uiPos, setUiPos] = useState(0);
   const [isScrubbing, setIsScrubbing] = useState(false);
@@ -1772,6 +1773,15 @@ export default function KaraokePage() {
 
     isPlayingRef.current = true;
     setIsPlaying(true);
+    // 연습 기록 — 곡 로드당 1회 (재생 시작 기준)
+    if (videoId && lastLoggedPlayRef.current !== videoId) {
+      lastLoggedPlayRef.current = videoId;
+      void fetch(`${BACKEND}/plays`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ video_id: videoId, sing_mode: isSingMode(), semitones: isSingMode() ? singKey : semitones, vocal_level: isSingMode() ? SING_VOCAL_STEPS[singVocalIdxS] : vocalsVol }),
+      }).catch(() => {});
+    }
 
     // Best-effort video follow
     try {
@@ -2356,6 +2366,21 @@ export default function KaraokePage() {
     appliedKeyRef.current = null;
     // Sing Mode: 곡 로드 시 보컬도 항상 0%(음소거)로 시작
     if (singModeRef.current && singVocalIdx() !== 0) setSingVocalIdx(0);
+
+    // 곡별 설정 기억(remember_settings=1)이면 기본 리셋 대신 저장된 싱 설정 적용
+    if (singModeRef.current && videoId) {
+      void (async () => {
+        try {
+          const r = await fetch(`${BACKEND}/presets/${encodeURIComponent(videoId)}/sing-settings`);
+          if (!r.ok) return;
+          const j = await r.json();
+          if (!j || typeof j !== "object" || !("semitones" in j)) return;
+          setSingKeySemi(j.semitones || 0);
+          const idx = SING_VOCAL_STEPS.indexOf(Number(j.vocal_level ?? 100));
+          setSingVocalIdx(idx >= 0 ? idx : 0);
+        } catch {}
+      })();
+    }
     setStems({});
     setStemOrder([]);
     setStemVolumes({});
@@ -4025,6 +4050,13 @@ export default function KaraokePage() {
           videoId={videoId}
           transposing={transposing}
           transposePct={transposePct}
+          onSaveSingSettings={async (remember) => {
+            await fetch(`${BACKEND}/presets/${encodeURIComponent(videoId)}/sing-settings`, {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ semitones: singKey, vocal_level: SING_VOCAL_STEPS[singVocalIdxS], remember }),
+            });
+          }}
         />
       </div>
     ) : null}
