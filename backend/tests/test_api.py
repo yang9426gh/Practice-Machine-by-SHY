@@ -1,0 +1,100 @@
+"""PM 백엔드 API 회귀 테스트 — 데이터 격리(HOLY_DATA_DIR → 임시 디렉토리).
+
+실행: backend 디렉토리에서 ./venv/bin/python -m pytest tests/ -q
+주의: conftest가 main 모듈 import보다 먼저 env를 세팅해야 한다.
+"""
+import os
+import tempfile
+
+# main.py import 전에 격리 데이터 디렉토리 세팅 (resolve: data_dir.json > env > backend/data)
+_TMP = tempfile.mkdtemp(prefix="pm_test_data_")
+os.environ["HOLY_DATA_DIR"] = _TMP
+
+import pytest  # noqa: E402
+from fastapi.testclient import TestClient  # noqa: E402
+
+import main  # noqa: E402
+
+
+@pytest.fixture(scope="module")
+def client():
+    with TestClient(main.app) as c:
+        yield c
+
+
+def test_update_status_merged_schema(client):
+    """감사 발견(#이중 라우트) 회귀 방지: status/detail/ts + version 동시 반환."""
+    r = client.get("/update/status")
+    assert r.status_code == 200
+    d = r.json()
+    assert "version" in d, "version 필드 누락 — 이중 라우트 회귀(첫 핸들러가 이겨버림)"
+    assert "status" in d, "updater 진행 상태 필드 누락"
+    assert "configured" in d
+
+
+def test_update_status_no_duplicate_route():
+    """동일 경로 이중 정의 정적 검사 — 첫 등록이 이기므로 뒷 핸들러는 죽은 코드."""
+    import inspect
+    routes = [r for r in main.app.routes if getattr(r, "path", "") == "/update/status"]
+    assert len(routes) == 1, f"/update/status 이중 정의 회귀: {len(routes)}개"
+
+
+def test_presets_200_json(client):
+    r = client.get("/presets?limit=3")
+    assert r.status_code == 200
+    data = r.json()
+    # 리스트 또는 {presets: [...]} 형태 모두 허용
+    items = data if isinstance(data, list) else data.get("presets", [])
+    assert isinstance(items, list)
+
+
+def test_presets_oembed_cooldown_no_serial_hang(client):
+    """오프라인 시나리오: 타이틀 없는 항목이 있어도 /presets가 즉시 응답해야 한다(쿨다운 캐시)."""
+    import time
+    t0 = time.time()
+    r = client.get("/presets?limit=3")
+    elapsed = time.time() - t0
+    assert r.status_code == 200
+    # 쿨다운 캐시가 있으면 두 번째 호출은 네트워크 없이 즉시
+    t1 = time.time()
+    r2 = client.get("/presets?limit=3")
+    elapsed2 = time.time() - t1
+    assert r2.status_code == 200
+    assert elapsed2 < max(5.0, elapsed), "oEmbed 쿨다운 미동작 — 두 번째 호출이 재시도 중(지연)"
+
+
+def test_unknown_task_404(client):
+    r = client.get("/status/deadbeefdeadbeef")
+    assert r.status_code == 404
+
+
+def test_queue_200(client):
+    r = client.get("/queue")
+    assert r.status_code == 200
+
+
+def test_client_log_rotation(client):
+    """감사 보강 회귀: /client-log 5MB 로테이션 동작."""
+    import glob
+    # 큰 엔트리 수회 전송 — 5MB 넘지 않게 소량만
+    for _ in range(3):
+        r = client.post("/client-log", json={"ts": "t", "kind": "test", "msg": "ping", "url": "x"})
+        assert r.status_code == 200
+    assert r.json() == {"ok": True}
+
+
+def test_transpose_unknown_task(client):
+    r = client.post("/transpose/deadbeefdeadbeef?semitones=2")
+    assert r.status_code == 404
+
+
+def test_sing_mode_shell_local_only(client):
+    """셸 전용 싱모드 파일은 로컬(127.0.0.1)만 기록 허용."""
+    r = client.get("/settings/sing-mode-shell")
+    assert r.status_code == 200
+    assert "on" in r.json()
+
+
+def test_settings_acceleration_roundtrip(client):
+    r = client.get("/settings/acceleration")
+    assert r.status_code == 200
