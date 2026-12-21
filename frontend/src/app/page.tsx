@@ -1743,9 +1743,6 @@ export default function KaraokePage() {
       stemGainsRef.current[stem].connect(bus!);
     }
 
-    // 진단: 그래프 빌드 후 게인 키 확인
-    (window as any).__pmGraphDebug = { stemOrder: [...stemOrder], gains: Object.keys(stemGainsRef.current), mixMode };
-
     // Create fresh sources per stem (BufferSource is one-shot)
     const sources: Record<string, AudioBufferSourceNode> = {};
     for (const stem of stemOrder) {
@@ -1790,8 +1787,6 @@ export default function KaraokePage() {
   };
 
   const togglePlay = async () => {
-    (window as any).__pmToggleLog = ((window as any).__pmToggleLog || []);
-    (window as any).__pmToggleLog.push({ t: new Date().toISOString(), audioReady, isPlaying, stemOrder: stemOrder.length });
     if (!audioReady) return;
     if (isPlaying) pauseAudio();
     else await playAudio();
@@ -1958,20 +1953,6 @@ export default function KaraokePage() {
 
   // Apply gains
   useEffect(() => {
-    // 진단용 게인 스냅샷 (임시 — 음질 문제 추적 후 제거)
-    (window as any).__pmVocalDebug = {
-      mixMode,
-      vocalsVol,
-      stemVolumesVocals: stemVolumes.vocals,
-      focusBusGain: focusBusGainRef.current?.gain.value ?? null,
-      vocalsBusGain: vocalsBusGainRef.current?.gain.value ?? null,
-      stemGainVocals: stemGainsRef.current?.["vocals"]?.gain.value ?? null,
-      audioReady,
-      singVocalIdxS,
-      ts: new Date().toISOString(),
-    };
-    (window as any).__pmGetGain = (stem: string) => stemGainsRef.current?.[stem]?.gain.value ?? null;
-    (window as any).__pmGainsState = () => ({ keys: Object.keys(stemGainsRef.current ?? {}), hasRef: !!stemGainsRef.current, stemOrder: [...stemOrder], playing: isPlaying });
 
     const master = Math.max(0, Math.min(1, masterVolume / 100));
     if (masterGainRef.current) masterGainRef.current.gain.value = master;
@@ -2013,18 +1994,7 @@ export default function KaraokePage() {
       if (vocalsBusGainRef.current) vocalsBusGainRef.current.gain.value = Math.max(0, Math.min(1, vocalsVol / 100));
       return;
     }
-    // 진단용 게인 스냅샷 (임시 — 음질 문제 추적 후 제거)
-    (window as any).__pmVocalDebug = {
-      mixMode,
-      vocalsVol,
-      stemVolumesVocals: stemVolumes.vocals,
-      focusBusGain: focusBusGainRef.current?.gain.value ?? null,
-      vocalsBusGain: vocalsBusGainRef.current?.gain.value ?? null,
-      stemGainVocals: stemGainsRef.current?.["vocals"]?.gain.value ?? null,
-      singVocalIdxS,
-      ts: new Date().toISOString(),
-    };
-  }, [masterVolume, stemVolumes, stemOrder, mixMode, focusVol, otherInstVol, vocalsVol, instrumentsVol, audioReady, videoUrl, singVocalIdxS]);
+  }, [masterVolume, stemVolumes, stemOrder, mixMode, focusVol, otherInstVol, vocalsVol, instrumentsVol, audioReady, videoUrl]);
 
   // Keep video muted always
   useEffect(() => {
